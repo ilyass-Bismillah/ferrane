@@ -14,9 +14,22 @@ A shop for hand-cut Moroccan zellige. Tiles are sold by the box, delivered by re
 
 There are no product photos. Each tile is an SVG drawn from a pattern name and a list of colours, so a new glaze needs no image upload.
 
-## Run it
+## Try it without Supabase
 
-You need Node 22 or later and a [Supabase](https://supabase.com) project.
+You need Node 22 or later.
+
+```bash
+npm install
+npm run demo
+```
+
+Open <http://localhost:3000>. To see the admin area, sign in as `admin@ferrane.test` with the password `demo-admin`, then go to `/admin`. Password reset links appear in the terminal.
+
+The app code is the same in both modes. In the demo it talks to a small local server (`scripts/demo`) that answers like Supabase and runs the real migration and access rules in an in-memory Postgres. Accounts, orders and edits are lost when you stop it. It is for trying the store on your own machine, not for hosting.
+
+## Run it with Supabase
+
+You need a [Supabase](https://supabase.com) project.
 
 1. Install the packages:
 
@@ -67,6 +80,7 @@ src/data         reads: the only modules pages use to load data
 src/lib          shared rules: validation, coverage, shipping, tile drawing
 src/config       brand name, contact details, currency, low-stock level
 supabase         schema, access rules, database functions, sample data
+scripts/demo     local stand-in for Supabase, used by `npm run demo`
 tests            database and library tests
 ```
 

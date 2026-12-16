@@ -20,7 +20,7 @@ export const viewport: Viewport = { themeColor: "#f6f7f5" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang={store.locale} className={archivo.variable}>
+    <html data-scroll-behavior="smooth" lang={store.locale} className={archivo.variable}>
       <body className="flex min-h-dvh flex-col">
         <CartProvider>{children}</CartProvider>
         <Toaster position="bottom-left" />

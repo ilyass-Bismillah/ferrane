@@ -1,30 +1,16 @@
 // Runs the real migration and seed in an in-process Postgres (PGlite) and checks
 // the rules that matter: who can see what, and what an order does to stock.
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { after, afterEach, before, beforeEach, test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { createDatabase } from "../scripts/demo/database.mjs";
 
-const root = new URL("../supabase/", import.meta.url);
 const ADMIN = "00000000-0000-4000-8000-00000000000a";
 const ALICE = "00000000-0000-4000-8000-000000000001";
 const BOB = "00000000-0000-4000-8000-000000000002";
 
-/** @type {PGlite} */
+/** @type {import("@electric-sql/pglite").PGlite} */
 let db;
-
-// The parts of a Supabase project the migration relies on.
-const platform = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create schema auth;
-  create table auth.users (
-    id uuid primary key, email text, raw_user_meta_data jsonb default '{}'
-  );
-  create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  grant usage on schema auth to anon, authenticated;
-`;
 
 /** Runs `work` as an API caller: a signed-in user id, or null for a guest. */
 async function as(userId, work) {
@@ -60,15 +46,9 @@ async function placeOrder({ key = crypto.randomUUID(), items, zoneName = "FÃ¨s â
 let zoneIds = {};
 
 before(async () => {
-  db = await PGlite.create();
-  await db.exec(platform);
-  const dir = new URL("migrations/", root);
-  for (const file of (await readdir(dir)).sort()) {
-    await db.exec(await readFile(new URL(file, dir), "utf8"));
-  }
-  const seed = await readFile(new URL("seed.sql", root), "utf8");
-  await db.exec(seed);
-  await db.exec(seed); // must be repeatable
+  db = await createDatabase();
+  // The seed has already run once; it must be repeatable.
+  await db.exec(await readFile(new URL("../supabase/seed.sql", import.meta.url), "utf8"));
   await db.query("insert into auth.users (id, email, raw_user_meta_data) values ($1, 'a@x.ma', $2), ($3, 'b@x.ma', '{}'), ($4, 'admin@x.ma', '{}')", [
     ALICE, { full_name: "Alice" }, BOB, ADMIN,
   ]);
