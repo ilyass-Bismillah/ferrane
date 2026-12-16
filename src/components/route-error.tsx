@@ -9,7 +9,7 @@ export function RouteError({ error, retry }: { error: unknown; retry: () => void
   return (
     <div className="shell py-16">
       <EmptyState title="This page did not load" action={<Button onClick={retry}>Try again</Button>}>
-        The shop could not reach its database. Your cart is safe.
+        Something went wrong in the shop. Your cart and your orders are safe.
       </EmptyState>
     </div>
   );

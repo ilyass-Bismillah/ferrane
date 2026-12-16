@@ -1,119 +1,134 @@
 "use client";
 
-import { ArrowRightIcon } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { ArrowRightIcon, PauseIcon, PlayIcon } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
-import { FinishPicker } from "@/components/finish-picker";
+import { useState, type CSSProperties } from "react";
 import { Price } from "@/components/market/price";
 import { ProductImage } from "@/components/product-image";
-import type { CatalogProduct } from "@/data/catalog";
+import { store } from "@/config/store";
+import { SLIDES } from "@/data/hero";
+import { lowestPrices } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { useCatalog } from "@/stores/catalog";
 
-/** The photos bring the colour: choosing a product changes the whole right half. */
-export function Hero({ products, title }: { products: CatalogProduct[]; title: string }) {
-  const group = useId();
-  const [productId, setProductId] = useState(products[0].id);
-  const product = products.find((candidate) => candidate.id === productId) ?? products[0];
-  const [sku, setSku] = useState(product.variants[0].sku);
-  const variant = product.variants.find((candidate) => candidate.sku === sku) ?? product.variants[0];
+/** The whole width takes the colour of the photo. Moves on by itself until someone picks a slide. */
+export function Hero() {
+  const catalog = useCatalog();
+  // A slide leaves with its product: hidden in /admin, or sold out.
+  const slides = SLIDES.flatMap((slide) => {
+    const product = catalog.find(({ slug }) => slug === slide.product);
+    return product?.variants.some(({ stock }) => stock > 0) ? [{ ...slide, product }] : [];
+  });
+  const [chosen, setChosen] = useState(0);
+  const [isPlaying, setPlaying] = useState(true);
+  if (slides.length === 0) return null;
+
+  const index = chosen % slides.length;
+  const { color, isDark } = slides[index];
 
   return (
-    <section className="border-b">
-      <div className="grid md:min-h-[min(80svh,44rem)] md:grid-cols-2">
-        <div className="flex flex-col justify-center gap-8 px-5 py-8 md:gap-10 md:py-12 md:pr-10 md:pl-[max(2.5rem,100%-39.5rem)]">
-          <h1 className="display text-[2.75rem] sm:text-6xl md:text-5xl xl:text-6xl">{title}</h1>
-          <div className="max-md:hidden">
-            <Details product={product} variant={variant} onFinish={setSku} />
+    <section
+      aria-label="Featured products"
+      style={{ "--stage": color, "--ink": isDark ? "#ffffff" : "#15171a" } as CSSProperties}
+      className="group/stage relative isolate overflow-hidden bg-(--stage) text-(--ink) transition-colors duration-700 motion-reduce:transition-none"
+    >
+      <h1 className="sr-only">{store.name}: {store.tagline}</h1>
+      <div className="absolute -z-10 max-md:inset-x-0 max-md:bottom-16 max-md:aspect-4/3 md:inset-y-0 md:right-[max(0px,(100%-96rem)/2)] md:aspect-4/3">
+        {slides.map((slide, position) => (
+          <div
+            key={slide.product.id}
+            aria-hidden={position !== index}
+            className={cn(
+              "absolute inset-0 transition-[opacity,scale] duration-700 ease-out motion-reduce:transition-none",
+              "max-md:mask-[linear-gradient(to_bottom,transparent,black_22%,black_88%,transparent)] md:mask-[linear-gradient(to_right,transparent,black_30%,black_92%,transparent)] 2xl:mask-[linear-gradient(to_right,transparent,black_30%,black_82%,transparent)]",
+              position === index ? "opacity-100" : "scale-103 opacity-0",
+            )}
+          >
+            <ProductImage
+              photo={slide.product.variants[0].photos[0]}
+              alt={`${slide.product.name} in ${slide.product.variants[0].name}`}
+              sizes="(min-width: 768px) 60vw, 100vw"
+              {...(position === 0 ? { loading: "eager", fetchPriority: "high" } : { loading: "lazy" })}
+            />
           </div>
-        </div>
-
-        <div className="relative aspect-4/3 overflow-hidden bg-muted md:aspect-auto">
-          <AnimatePresence initial={false}>
-            <motion.div
-              key={variant.sku}
-              className="absolute inset-0"
-              initial={{ opacity: 0, scale: 1.04 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
-            >
-              <ProductImage
-                photo={variant.photos[0]}
-                alt={`${product.name} in ${variant.name}`}
-                sizes="(min-width: 768px) 50vw, 100vw"
-                loading="eager"
-                fetchPriority="high"
-              />
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        <div className="px-5 pt-6 md:hidden">
-          <Details product={product} variant={variant} onFinish={setSku} />
-        </div>
+        ))}
       </div>
 
-      <div className="shell py-5">
-        <fieldset>
-          <legend className="sr-only">Product on show</legend>
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
-            {products.map((item) => (
-              <label
-                key={item.id}
-                className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-lg border-2 border-transparent p-1.5 transition-colors max-sm:flex-col max-sm:items-stretch max-sm:gap-1 hover:border-foreground/25",
-                  "has-checked:border-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={group}
-                  className="sr-only"
-                  checked={item.id === product.id}
-                  onChange={() => {
-                    setProductId(item.id);
-                    setSku(item.variants[0].sku);
+      <div className="shell flex flex-col md:min-h-[min(78svh,26rem)] lg:min-h-[min(78svh,32rem)] xl:min-h-[min(78svh,40rem)]">
+        {/* All texts share one cell, so the page keeps its height when the slide changes. */}
+        <div aria-live={isPlaying ? "off" : "polite"} className="grid flex-1 items-center pt-10 max-md:pb-[75vw] md:pb-8">
+          {slides.map(({ product, headline }, position) => (
+            <div
+              key={product.id}
+              className={cn(
+                "col-start-1 row-start-1 max-w-xl space-y-6 self-start md:w-[46%] md:space-y-8 md:self-center",
+                position === index ? "animate-in fade-in slide-in-from-bottom-3 duration-500 motion-reduce:animate-none" : "invisible",
+              )}
+            >
+              <h2 className="display text-5xl md:text-4xl lg:text-6xl xl:text-7xl">{headline}</h2>
+              <p className="text-lg">
+                <span className="block font-semibold">{product.name}</span>
+                {product.summary}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <Link
+                  href={`/shop/${product.slug}`}
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-(--ink) px-7 font-medium text-(--stage) transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-(--ink)"
+                >
+                  See {product.name} <ArrowRightIcon aria-hidden className="size-4" />
+                </Link>
+                <span className="text-xl font-semibold"><Price prices={lowestPrices(product.variants.map(({ prices }) => prices))} /></span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-end gap-3 pb-4 sm:gap-5">
+          <div role="group" aria-label="Choose a slide" className="grid flex-1 auto-cols-fr grid-flow-col gap-2 sm:gap-4">
+            {slides.map((slide, position) => {
+              const isCurrent = position === index;
+              return (
+                <button
+                  key={slide.product.id}
+                  type="button"
+                  aria-current={isCurrent ? "true" : undefined}
+                  onClick={() => {
+                    setChosen(position);
+                    setPlaying(false);
                   }}
-                />
-                <span className="relative aspect-4/3 shrink-0 overflow-hidden rounded-md sm:w-18">
-                  <ProductImage photo={item.variants[0].photos[0]} sizes="120px" alt="" loading="eager" />
-                </span>
-                <span className="truncate text-sm font-medium">{item.name}</span>
-              </label>
-            ))}
+                  className={cn(
+                    "space-y-2 py-2 text-left text-sm font-medium transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-(--ink)",
+                    !isCurrent && "opacity-80",
+                  )}
+                >
+                  <span className="block h-0.5 overflow-hidden bg-(--ink)/25">
+                    {isCurrent && (
+                      <span
+                        // Its end is the timer, so pausing the line pauses the slide too.
+                        key={String(isPlaying)}
+                        onAnimationEnd={() => setChosen((index + 1) % slides.length)}
+                        className={cn(
+                          "block h-full origin-left bg-(--ink)",
+                          isPlaying && "motion-safe:animate-slide group-hover/stage:[animation-play-state:paused] group-has-focus-visible/stage:[animation-play-state:paused]",
+                        )}
+                      />
+                    )}
+                  </span>
+                  <span className="block truncate">{slide.product.name}</span>
+                </button>
+              );
+            })}
           </div>
-        </fieldset>
+          <button
+            type="button"
+            aria-label={isPlaying ? "Pause the slides" : "Play the slides"}
+            onClick={() => setPlaying(!isPlaying)}
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-(--ink)/40 transition-colors hover:border-(--ink) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ink) motion-reduce:hidden"
+          >
+            {isPlaying ? <PauseIcon className="size-4" /> : <PlayIcon className="size-4" />}
+          </button>
+        </div>
       </div>
     </section>
-  );
-}
-
-type DetailsProps = {
-  product: CatalogProduct;
-  variant: CatalogProduct["variants"][number];
-  onFinish: (sku: string) => void;
-};
-
-function Details({ product, variant, onFinish }: DetailsProps) {
-  return (
-    <div className="space-y-6">
-      <div aria-live="polite">
-        <p className="text-xl font-semibold">{product.name}, <Price prices={variant.prices} /></p>
-        <p>{product.summary}, in {variant.name}</p>
-      </div>
-      <FinishPicker variants={product.variants} value={variant.sku} onChange={onFinish} />
-      <div className="flex flex-wrap gap-3">
-        <Link
-          href={`/shop/${product.slug}?finish=${variant.sku}`}
-          className="inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-6 font-medium text-primary-foreground transition-opacity hover:opacity-85"
-        >
-          See {product.name} <ArrowRightIcon className="size-4" />
-        </Link>
-        <Link href="/shop" className="inline-flex h-12 items-center rounded-lg border-2 border-foreground px-6 font-medium transition-opacity hover:opacity-70">
-          All products
-        </Link>
-      </div>
-    </div>
   );
 }

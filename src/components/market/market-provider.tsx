@@ -2,7 +2,8 @@
 
 import { createContext, use, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { store } from "@/config/store";
-import { COUNTRY_KEY, type Country } from "@/lib/market";
+import { COUNTRY_KEY } from "@/lib/market";
+import type { Country } from "@/lib/types";
 
 type Market = {
   countries: Country[];

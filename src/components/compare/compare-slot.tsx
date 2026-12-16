@@ -10,14 +10,14 @@ type Props = {
   index: number;
   /** Products being compared, in column order. The URL holds the same list. */
   slugs: string[];
-  options: { slug: string; name: string; collection: string }[];
+  options: { slug: string; name: string; category: string }[];
 };
 
 export function CompareSlot({ index, slugs, options }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const current = slugs[index] ?? "";
-  const collections = [...new Set(options.map((option) => option.collection))];
+  const categories = [...new Set(options.map((option) => option.category))];
 
   const go = (next: string[]) =>
     startTransition(() => router.replace(compareHref(next), { scroll: false }));
@@ -33,10 +33,10 @@ export function CompareSlot({ index, slugs, options }: Props) {
           className="h-11 w-full appearance-none truncate rounded-lg border border-input bg-card pr-8 pl-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 md:text-sm"
         >
           {!current && <option value="" disabled>Choose</option>}
-          {collections.map((collection) => (
-            <optgroup key={collection} label={collection}>
+          {categories.map((category) => (
+            <optgroup key={category} label={category}>
               {options
-                .filter((option) => option.collection === collection)
+                .filter((option) => option.category === category)
                 .map((option) => (
                   <option key={option.slug} value={option.slug} disabled={option.slug !== current && slugs.includes(option.slug)}>
                     {option.name}

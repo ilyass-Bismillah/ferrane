@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import type { Variant } from "@/data/catalog";
+import type { Variant } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Props = {

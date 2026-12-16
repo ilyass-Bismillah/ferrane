@@ -1,10 +1,8 @@
-import type { Enums } from "@/lib/database.types";
+import type { Currency, Prices } from "@/lib/types";
 
-export const CURRENCIES = ["USD", "EUR", "GBP"] as const;
-export type Currency = Enums<"currency">;
+export type { Currency, Prices };
 
-/** An amount in cents for each currency. Set by the shop, never converted. */
-export type Prices = Record<Currency, number>;
+export const CURRENCIES = ["USD", "EUR", "GBP"] as const satisfies Currency[];
 
 export const CURRENCY_SYMBOL: Record<Currency, string> = { USD: "$", EUR: "€", GBP: "£" };
 
@@ -23,3 +21,6 @@ export function lowestPrices(all: Prices[]): Prices {
   const lowest = (currency: Currency) => Math.min(...all.map((prices) => prices[currency]));
   return { USD: lowest("USD"), EUR: lowest("EUR"), GBP: lowest("GBP") };
 }
+
+export const addPrices = (prices: Prices[]): Prices =>
+  prices.reduce((sum, price) => ({ USD: sum.USD + price.USD, EUR: sum.EUR + price.EUR, GBP: sum.GBP + price.GBP }), { USD: 0, EUR: 0, GBP: 0 });

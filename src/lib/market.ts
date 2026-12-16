@@ -1,10 +1,4 @@
-import type { Enums, Tables } from "@/lib/database.types";
-
-export type Zone = Tables<"shipping_zones">;
-export type Plug = Enums<"plug_type">;
-
-/** A delivery country together with everything that follows from choosing it. */
-export type Country = Omit<Tables<"countries">, "zone_id"> & { zone: Zone };
+import type { Country } from "@/lib/types";
 
 export const COUNTRY_KEY = "halfwave.country";
 

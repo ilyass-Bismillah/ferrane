@@ -1,34 +1,13 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { CheckoutForm } from "@/components/checkout/checkout-form";
-import { Skeleton } from "@/components/ui/skeleton";
-import { getViewer } from "@/data/session";
+import { Checkout } from "@/components/checkout/checkout";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
-export default function CheckoutPage() {
+export default function Page() {
   return (
-    <div className="shell py-10 lg:py-14">
-      <h1 className="display mb-10 text-4xl sm:text-5xl">Checkout</h1>
-      <Suspense
-        fallback={
-          <div aria-hidden className="grid gap-12 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
-            <Skeleton className="h-112" />
-            <Skeleton className="h-80" />
-          </div>
-        }
-      >
-        <Checkout />
-      </Suspense>
+    <div className="shell pt-10 pb-24 lg:pt-14">
+      <h1 className="display mb-8 text-4xl sm:text-5xl">Checkout</h1>
+      <Checkout />
     </div>
-  );
-}
-
-async function Checkout() {
-  const viewer = await getViewer();
-  return (
-    <CheckoutForm
-      defaults={{ fullName: viewer?.fullName ?? "", email: viewer?.email ?? "", phone: viewer?.phone ?? "" }}
-    />
   );
 }

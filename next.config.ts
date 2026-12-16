@@ -1,11 +1,10 @@
 import type { NextConfig } from "next";
-import { PHOTO_SOURCES } from "./src/lib/photos";
+import { PHOTO_HOST } from "./src/lib/photos";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  images: { remotePatterns: [...PHOTO_SOURCES] },
+  images: { remotePatterns: [{ protocol: "https", hostname: PHOTO_HOST, pathname: "/**" }] },
   turbopack: {
     rules: {
       "*.css": {

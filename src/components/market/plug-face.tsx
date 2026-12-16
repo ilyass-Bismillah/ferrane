@@ -1,4 +1,4 @@
-import type { Plug } from "@/lib/market";
+import type { Plug } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const PLUGS: Plug[] = ["A", "C", "G", "I"];

@@ -6,7 +6,7 @@ import { CURRENCIES, formatMoney, type Prices } from "@/lib/money";
  */
 export function Price({ prices }: { prices: Prices }) {
   return CURRENCIES.map((currency) => (
-    <span key={currency} data-price={currency} className="tabular-nums">
+    <span key={currency} data-price={currency}>
       {formatMoney(prices[currency], currency)}
     </span>
   ));

@@ -2,35 +2,29 @@
 
 An international electronics store. Pick a country and the currency, delivery and plug follow.
 
-**Stack:** Next.js 16, React 19, TypeScript, Supabase, Tailwind CSS, shadcn/ui, Motion
+**Stack:** Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui, Motion, localStorage
 
 ## Features
 
-- Search, filters and product comparison
+- Ten categories, search, filters, comparison, wishlist and reviews
 - Prices in USD, EUR and GBP, delivery to 35 countries
-- Guest checkout, accounts and order history
+- Checkout in four steps, order tracking
+- Profile with addresses, orders and settings
 - Admin area for orders and products
 
-## Try it
+## Run it
 
-Needs Node 22 or later. No database setup.
+Needs Node 22.15 or later.
 
 ```bash
 npm install
-npm run demo
+npm run dev
 ```
 
-Open <http://localhost:3000>. Admin: `admin@halfwave.test` / `demo-admin`
-
-## Use Supabase
-
-1. Copy `.env.example` to `.env.local` and add your keys.
-2. Run the files in `supabase/migrations`, then `supabase/seed.sql`, in the SQL editor.
-3. Add `http://localhost:3000/auth/callback**` to the Auth redirect URLs.
-4. Run `npm run dev`.
+Open <http://localhost:3000>. The admin is at `/admin`.
 
 ## Note
 
-A portfolio project. The brand is fictional and orders are not charged or shipped.
+A portfolio project. The brand is fictional and orders are not charged or shipped. Everything is saved in your own browser.
 
 Photos from [Unsplash](https://unsplash.com): C D-X, Hazel Z, Yasin Hasan, Vinit Vispute, Jonas Jacobsson, Nicolas J Leclercq, Stefen Tan, Bruce, Shagal Sajid, maar gaming, Rohit, Mediamodifier, giuse, Andrey Matveev, Markus Winkler, gomi, Lasse Jensen, Lucian Alexe.

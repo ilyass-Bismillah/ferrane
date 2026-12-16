@@ -1,32 +1,26 @@
 "use client";
 
-import { useTransition } from "react";
 import { toast } from "sonner";
-import { setOrderStatus } from "@/actions/admin";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { NEXT_STATUS, STATUS_LABEL, type OrderStatus } from "@/lib/order-status";
+import { orders } from "@/stores/orders";
 
 const ACTION: Record<OrderStatus, string> = {
   pending: "",
-  confirmed: "Confirm order",
+  confirmed: "Mark as packed",
   shipped: "Mark as shipped",
   delivered: "Mark as delivered",
   cancelled: "Cancel order",
 };
 
 export function OrderStatusControl({ orderId, number, status }: { orderId: string; number: number; status: OrderStatus }) {
-  const [isPending, startTransition] = useTransition();
-
   function move(next: OrderStatus) {
-    startTransition(async () => {
-      const result = await setOrderStatus(orderId, next);
-      if (result.ok) toast.success(`Order ${number}: ${STATUS_LABEL[next].toLowerCase()}`);
-      else toast.error(result.message);
-    });
+    if (orders.setStatus(orderId, next)) toast.success(`Order ${number}: ${STATUS_LABEL[next].toLowerCase()}`);
+    else toast.error("This order has changed. Look at its status again.");
   }
 
   const options = NEXT_STATUS[status];
@@ -35,12 +29,12 @@ export function OrderStatusControl({ orderId, number, status }: { orderId: strin
   return (
     <div className="flex flex-wrap gap-2">
       {options.filter((next) => next !== "cancelled").map((next) => (
-        <Button key={next} disabled={isPending} onClick={() => move(next)}>{ACTION[next]}</Button>
+        <Button key={next} onClick={() => move(next)}>{ACTION[next]}</Button>
       ))}
       {options.includes("cancelled") && (
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="destructive" disabled={isPending}>{ACTION.cancelled}</Button>
+            <Button variant="destructive">{ACTION.cancelled}</Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>

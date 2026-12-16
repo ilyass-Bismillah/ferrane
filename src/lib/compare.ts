@@ -1,15 +1,15 @@
-import type { CatalogProduct } from "@/data/catalog";
+import type { Product } from "@/lib/types";
 
 export const MAX_COMPARED = 3;
 
 export const compareHref = (slugs: string[]) => (slugs.length > 0 ? `/compare?p=${slugs.join(",")}` : "/compare");
 
 /** Reads `?p=arc,pip`. Unknown and repeated products are dropped. */
-export function parseCompared<Product extends { slug: string }>(
-  param: string | string[] | undefined,
-  catalog: Product[],
-): Product[] {
-  const slugs = new Set([param ?? ""].flat().join(",").split(","));
+export function parseCompared<Item extends { slug: string }>(
+  param: string | null,
+  catalog: Item[],
+): Item[] {
+  const slugs = new Set((param ?? "").split(","));
   return [...slugs]
     .flatMap((slug) => catalog.find((product) => product.slug === slug) ?? [])
     .slice(0, MAX_COMPARED);
@@ -18,7 +18,7 @@ export function parseCompared<Product extends { slug: string }>(
 type Row = { label: string; values: (string | null)[] };
 
 /** One row per spec label, in the order labels first appear. Shared ones come first. */
-export function specRows(products: Pick<CatalogProduct, "specs">[]): Row[] {
+export function specRows(products: Pick<Product, "specs">[]): Row[] {
   const labels = new Set(products.flatMap((product) => product.specs.map((spec) => spec.label)));
   const rows = [...labels].map((label) => ({
     label,
