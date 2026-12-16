@@ -1,32 +1,31 @@
 "use client";
 
-import { ArrowLeftIcon, PlusIcon } from "lucide-react";
+import { ArrowLeftIcon, PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { saveProduct } from "@/actions/admin";
-import { GlazeFields, type GlazeDraft } from "@/components/admin/glaze-fields";
+import { FinishFields, type FinishDraft } from "@/components/admin/finish-fields";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { ProductImage } from "@/components/product-image";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { EditableProduct } from "@/data/admin-products";
 import type { Tables } from "@/lib/database.types";
-import { TILE_PATTERNS, renderTiles, type TilePattern } from "@/lib/tiles/render";
+import { isPhotoUrl } from "@/lib/photos";
 import { fieldErrors, productSchema } from "@/lib/validation";
 
 type Props = { collections: Tables<"collections">[]; product: EditableProduct | null };
 
-const PATTERN_LABEL: Record<TilePattern, string> = {
-  square: "Square", checker: "Checker", bejmat: "Bejmat, half bond", herringbone: "Herringbone",
-  triangles: "Half squares", hexagon: "Hexagon", scale: "Scale", "star-cross": "Star and cross", khatem: "Khatem",
-};
+const photoList = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
-const newGlaze = (): GlazeDraft => ({
-  key: crypto.randomUUID(), id: null, sku: "", name: "", colorFamily: "white",
-  palette: ["#e9e6dc"], price: "", stock: "0", stockSeen: 0, isActive: true,
+const newFinish = (): FinishDraft => ({
+  key: crypto.randomUUID(), id: null, sku: "", name: "", colorFamily: "black",
+  swatch: "#2a2c30", photos: "", prices: { USD: "", EUR: "", GBP: "" }, stock: "0", stockSeen: 0, isActive: true,
 });
 
 const slugify = (name: string) =>
@@ -42,26 +41,27 @@ export function ProductForm({ collections, product }: Props) {
   const [fields, setFields] = useState({
     name: product?.name ?? "",
     slug: product?.slug ?? "",
+    summary: product?.summary ?? "",
     description: product?.description ?? "",
     collectionId: product?.collection_id ?? "",
-    pattern: product?.pattern ?? ("square" as TilePattern),
-    tileSize: product?.tile_size ?? "",
-    thicknessMm: String(product?.thickness_mm ?? ""),
-    piecesPerBox: String(product?.pieces_per_box ?? ""),
-    boxM2: String(product?.box_m2 ?? ""),
+    specs: (product?.specs ?? [{ label: "Warranty", value: "2 years" }]).map((spec) => ({ ...spec, key: crypto.randomUUID() as string })),
+    hasPlug: product?.has_plug ?? false,
     isActive: product?.is_active ?? true,
     isFeatured: product?.is_featured ?? false,
   });
-  const [glazes, setGlazes] = useState<GlazeDraft[]>(() =>
+  const [finishes, setFinishes] = useState<FinishDraft[]>(() =>
     product?.variants.map((variant) => ({
       key: variant.id, id: variant.id, sku: variant.sku, name: variant.name,
-      colorFamily: variant.color_family, palette: variant.palette,
-      price: String(variant.price_cents / 100), stock: String(variant.stock),
+      colorFamily: variant.color_family, swatch: variant.swatch, photos: variant.photos.join("\n"),
+      prices: {
+        USD: String(variant.prices.USD / 100), EUR: String(variant.prices.EUR / 100), GBP: String(variant.prices.GBP / 100),
+      },
+      stock: String(variant.stock),
       stockSeen: variant.stock, isActive: variant.is_active,
     })) ?? [],
   );
   const [selected, setSelected] = useState(0);
-  const shown = glazes[Math.min(selected, glazes.length - 1)];
+  const shown = photoList(finishes[Math.min(selected, finishes.length - 1)]?.photos ?? "").find(isPhotoUrl);
 
   /** An error disappears once its field is edited; saving checks everything again. */
   const clearErrors = (isStale: (path: string) => boolean) =>
@@ -69,9 +69,9 @@ export function ProductForm({ collections, product }: Props) {
 
   const set = (change: Partial<typeof fields>) => {
     setFields((current) => ({ ...current, ...change }));
-    clearErrors((path) => path in change);
+    clearErrors((path) => path.split(".")[0] in change);
   };
-  const text = (name: "slug" | "description" | "tileSize" | "thicknessMm" | "piecesPerBox" | "boxM2") => ({
+  const text = (name: "slug" | "summary" | "description") => ({
     name,
     value: fields[name],
     error: errors[name],
@@ -83,12 +83,12 @@ export function ProductForm({ collections, product }: Props) {
     const input = {
       ...fields,
       id: product?.id ?? null,
-      thicknessMm: toNumber(fields.thicknessMm),
-      piecesPerBox: toNumber(fields.piecesPerBox),
-      boxM2: toNumber(fields.boxM2),
-      variants: glazes.map((glaze) => ({
-        id: glaze.id, sku: glaze.sku, name: glaze.name, colorFamily: glaze.colorFamily, palette: glaze.palette,
-        price: toNumber(glaze.price), stock: toNumber(glaze.stock), stockSeen: glaze.stockSeen, isActive: glaze.isActive,
+      specs: fields.specs.map(({ label, value }) => ({ label, value })),
+      variants: finishes.map((finish) => ({
+        id: finish.id, sku: finish.sku, name: finish.name, colorFamily: finish.colorFamily,
+        swatch: finish.swatch, photos: photoList(finish.photos),
+        prices: { USD: toNumber(finish.prices.USD), EUR: toNumber(finish.prices.EUR), GBP: toNumber(finish.prices.GBP) },
+        stock: toNumber(finish.stock), stockSeen: finish.stockSeen, isActive: finish.isActive,
       })),
     };
     const parsed = productSchema.safeParse(input);
@@ -138,6 +138,7 @@ export function ProductForm({ collections, product }: Props) {
               }}
             />
             <TextField label="Web address" {...text("slug")} />
+            <div className="sm:col-span-2"><TextField label="Summary" placeholder="Wireless noise-cancelling headphones" {...text("summary")} /></div>
             <div className="sm:col-span-2"><TextField multiline label="Description" {...text("description")} /></div>
 
             <Field data-invalid={Boolean(errors.collectionId)}>
@@ -150,74 +151,98 @@ export function ProductForm({ collections, product }: Props) {
               </Select>
               {errors.collectionId && <FieldError>{errors.collectionId}</FieldError>}
             </Field>
-            <Field>
-              <FieldLabel htmlFor="pattern">Pattern</FieldLabel>
-              <Select value={fields.pattern} onValueChange={(pattern) => set({ pattern: pattern as TilePattern })}>
-                <SelectTrigger id="pattern" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent position="popper">
-                  {TILE_PATTERNS.map((pattern) => <SelectItem key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <TextField label="Piece size" placeholder="10 × 10 cm" {...text("tileSize")} />
-            <TextField label="Thickness, mm" inputMode="numeric" {...text("thicknessMm")} />
-            <TextField label="Pieces per box" inputMode="numeric" {...text("piecesPerBox")} />
-            <TextField label="Box covers, m²" inputMode="decimal" {...text("boxM2")} />
+            <div className="space-y-1 sm:pt-8">
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="has-plug">Plugs into the wall</FieldLabel>
+                <Switch id="has-plug" checked={fields.hasPlug} onCheckedChange={(hasPlug) => set({ hasPlug })} />
+              </Field>
+              <FieldDescription>It is then packed with the plug of the delivery country.</FieldDescription>
+            </div>
           </section>
 
           <section className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold">Glazes</h2>
+              <h2 className="text-xl font-semibold">Specs</h2>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => set({ specs: [...fields.specs, { label: "", value: "", key: crypto.randomUUID() }] })}
+              >
+                <PlusIcon /> Add spec
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">Use the same labels across products, so they line up on the compare page.</p>
+            {errors.specs && <FieldError>{errors.specs}</FieldError>}
+            <ul className="space-y-3">
+              {fields.specs.map((spec, index) => {
+                const edit = (change: Partial<typeof spec>) =>
+                  set({ specs: fields.specs.map((item) => (item.key === spec.key ? { ...item, ...change } : item)) });
+                const labelError = errors[`specs.${index}.label`];
+                const valueError = errors[`specs.${index}.value`];
+                return (
+                  <li key={spec.key}>
+                    <div className="grid grid-cols-[1fr_1.6fr_auto] gap-2">
+                      <Input aria-label={`Spec ${index + 1}, label`} placeholder="Battery" value={spec.label} aria-invalid={Boolean(labelError)} onChange={(event) => edit({ label: event.target.value })} />
+                      <Input aria-label={`Spec ${index + 1}, value`} placeholder="38 hours" value={spec.value} aria-invalid={Boolean(valueError)} onChange={(event) => edit({ value: event.target.value })} />
+                      <Button type="button" variant="ghost" size="icon-lg" aria-label={`Remove ${spec.label || "spec"}`} onClick={() => set({ specs: fields.specs.filter((item) => item.key !== spec.key) })}>
+                        <XIcon />
+                      </Button>
+                    </div>
+                    {(labelError || valueError) && <FieldError className="mt-1">{labelError ?? valueError}</FieldError>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold">Finishes</h2>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  setGlazes((current) => [...current, newGlaze()]);
-                  setSelected(glazes.length);
+                  setFinishes((current) => [...current, newFinish()]);
+                  setSelected(finishes.length);
                   clearErrors((path) => path === "variants");
                 }}
               >
-                <PlusIcon /> Add glaze
+                <PlusIcon /> Add finish
               </Button>
             </div>
             {errors.variants && <FieldError>{errors.variants}</FieldError>}
             <div className="space-y-4">
-              {glazes.map((glaze, index) => (
-                <GlazeFields
-                  key={glaze.key}
-                  glaze={glaze}
+              {finishes.map((finish, index) => (
+                <FinishFields
+                  key={finish.key}
+                  finish={finish}
                   index={index}
                   errors={errors}
                   onFocus={() => setSelected(index)}
                   onChange={(change) => {
-                    setGlazes((current) => current.map((item) => (item.key === glaze.key ? { ...item, ...change } : item)));
-                    clearErrors((path) => Object.keys(change).some((name) => path === `variants.${index}.${name}`));
+                    setFinishes((current) => current.map((item) => (item.key === finish.key ? { ...item, ...change } : item)));
+                    clearErrors((path) => Object.keys(change).some((name) => path.startsWith(`variants.${index}.${name}`)));
                   }}
                   onRemove={() => {
-                    setGlazes((current) => current.filter((item) => item.key !== glaze.key));
-                    // Paths are positional, so they no longer point at the right glaze.
+                    setFinishes((current) => current.filter((item) => item.key !== finish.key));
+                    // Paths are positional, so they no longer point at the right finish.
                     clearErrors((path) => path.startsWith("variants"));
                   }}
                 />
               ))}
-              {glazes.length === 0 && (
-                <p className="border-y py-8 text-muted-foreground">A product needs at least one glaze, with its own price and stock.</p>
+              {finishes.length === 0 && (
+                <p className="border-y py-8 text-muted-foreground">A product needs at least one finish, with its own price and stock.</p>
               )}
             </div>
           </section>
         </div>
 
         <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-          <div className="aspect-4/5 bg-muted">
-            {shown && (
-              // Drawn in the browser, so dragging a colour updates the wall live.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`data:image/svg+xml,${encodeURIComponent(renderTiles(fields.pattern, shown.palette))}`}
-                alt={`Preview of ${fields.name || "the product"}`}
-                className="size-full object-cover"
-              />
+          <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-2xl bg-muted">
+            {shown ? (
+              <ProductImage photo={shown} alt={`Preview of ${fields.name || "the product"}`} sizes="360px" />
+            ) : (
+              <p className="p-6 text-center text-sm text-muted-foreground">The first photo of the finish you are editing shows here.</p>
             )}
           </div>
           <Field orientation="horizontal">
@@ -229,7 +254,7 @@ export function ProductForm({ collections, product }: Props) {
               <FieldLabel htmlFor="is-featured">Featured</FieldLabel>
               <Switch id="is-featured" checked={fields.isFeatured} onCheckedChange={(isFeatured) => set({ isFeatured })} />
             </Field>
-            <FieldDescription>Featured tiles can appear on the home page wall.</FieldDescription>
+            <FieldDescription>The first six featured products open the home page.</FieldDescription>
           </div>
         </aside>
       </div>

@@ -3,16 +3,17 @@
 import { MotionConfig } from "motion/react";
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useCartItems } from "@/components/cart/cart-store";
+import { useMarket } from "@/components/market/market-provider";
 import type { CartProduct } from "@/data/cart";
 
 export type CartLine = { variantId: string; quantity: number; product: CartProduct | null };
 
 type CartContextValue = {
   lines: CartLine[];
-  /** Boxes in the cart. Known immediately, before prices have loaded. */
+  /** Units in the cart. Known immediately, before prices have loaded. */
   count: number;
   status: "loading" | "ready" | "error";
-  /** Null until every line has a price. */
+  /** In the visitor's currency. Null until every line has a price. */
   subtotalCents: number | null;
   /** A line is sold out, discontinued or above what is in stock. */
   hasProblem: boolean;
@@ -27,6 +28,7 @@ type Loaded = { request: string; products: Map<string, CartProduct> | null };
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const items = useCartItems();
+  const { currency } = useMarket().country;
   const [isOpen, setIsOpen] = useState(false);
   const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>({ request: "", products: new Map() });
@@ -66,7 +68,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       status,
       count: items.reduce((sum, item) => sum + item.quantity, 0),
       subtotalCents: lines.every((line) => line.product)
-        ? lines.reduce((sum, line) => sum + line.product!.price_cents * line.quantity, 0)
+        ? lines.reduce((sum, line) => sum + line.product!.prices[currency] * line.quantity, 0)
         : null,
       hasProblem: lines.some((line) =>
         line.product ? line.product.stock < line.quantity : status === "ready",
@@ -75,7 +77,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setOpen,
       reload,
     };
-  }, [items, loaded, request, isOpen, setOpen, reload]);
+  }, [items, loaded, request, currency, isOpen, setOpen, reload]);
 
   return (
     <MotionConfig reducedMotion="user">

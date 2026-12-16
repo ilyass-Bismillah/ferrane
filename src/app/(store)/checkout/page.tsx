@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CheckoutForm } from "@/components/checkout/checkout-form";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getShippingZones } from "@/data/catalog";
 import { getViewer } from "@/data/session";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
@@ -26,10 +25,9 @@ export default function CheckoutPage() {
 }
 
 async function Checkout() {
-  const [viewer, zones] = await Promise.all([getViewer(), getShippingZones()]);
+  const viewer = await getViewer();
   return (
     <CheckoutForm
-      zones={zones}
       defaults={{ fullName: viewer?.fullName ?? "", email: viewer?.email ?? "", phone: viewer?.phone ?? "" }}
     />
   );

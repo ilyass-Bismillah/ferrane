@@ -5,7 +5,7 @@ export type OrderStatus = Enums<"order_status">;
 export const ORDER_STATUSES: OrderStatus[] = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  pending: "Awaiting confirmation",
+  pending: "Received",
   confirmed: "Confirmed",
   shipped: "On its way",
   delivered: "Delivered",

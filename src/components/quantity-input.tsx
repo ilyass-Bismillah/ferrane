@@ -33,9 +33,9 @@ export function QuantityInput({ value, onChange, max, label, size = "md" }: Prop
     <div
       role="group"
       aria-label={label}
-      className="inline-flex items-center rounded-sm border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40"
+      className="inline-flex items-center overflow-hidden rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40"
     >
-      <button type="button" className={button} disabled={value <= 1} onClick={() => onChange(clamp(value - 1))} aria-label="One box less">
+      <button type="button" className={button} disabled={value <= 1} onClick={() => onChange(clamp(value - 1))} aria-label="One less">
         <MinusIcon className="size-4" />
       </button>
       <input
@@ -55,7 +55,7 @@ export function QuantityInput({ value, onChange, max, label, size = "md" }: Prop
         }}
         className={cn("text-center font-medium tabular-nums outline-none", size === "sm" ? "w-9 text-sm" : "w-14")}
       />
-      <button type="button" className={button} disabled={value >= max} onClick={() => onChange(clamp(value + 1))} aria-label="One box more">
+      <button type="button" className={button} disabled={value >= max} onClick={() => onChange(clamp(value + 1))} aria-label="One more">
         <PlusIcon className="size-4" />
       </button>
     </div>

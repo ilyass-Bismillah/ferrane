@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getOrders, ORDERS_PER_PAGE } from "@/data/orders";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
 import { ORDER_STATUSES, STATUS_LABEL, type OrderStatus } from "@/lib/order-status";
 import { cn } from "@/lib/utils";
 
@@ -72,10 +73,10 @@ async function Orders({ searchParams }: Pick<PageProps<"/admin/orders">, "search
                 <TableCell className="font-medium">
                   <Link href={`/admin/orders/${order.id}`} className="after:absolute after:inset-0">{order.number}</Link>
                 </TableCell>
-                <TableCell>{order.full_name}<span className="text-muted-foreground">, {order.city}</span></TableCell>
+                <TableCell>{order.full_name}<span className="text-muted-foreground">, {order.country_name}</span></TableCell>
                 <TableCell className="text-muted-foreground">{formatDate(order.created_at)}</TableCell>
                 <TableCell><StatusBadge status={order.status} /></TableCell>
-                <TableCell className="text-right tabular-nums">{formatMoney(order.total_cents)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatMoney(order.total_cents, order.currency)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

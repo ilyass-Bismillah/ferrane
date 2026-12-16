@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { Tables } from "@/lib/database.types";
+import type { Country } from "@/lib/market";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /** Expire with `updateTag` after anything that changes products, prices or stock. */
@@ -8,7 +9,7 @@ export const CATALOG_TAG = "catalog";
 
 export type Variant = Pick<
   Tables<"product_variants">,
-  "id" | "sku" | "name" | "color_family" | "palette" | "price_cents" | "stock" | "position"
+  "id" | "sku" | "name" | "color_family" | "swatch" | "photos" | "prices" | "stock" | "position"
 >;
 
 export type CatalogProduct = Omit<Tables<"products">, "collection_id" | "is_active" | "created_at"> & {
@@ -29,7 +30,7 @@ export async function getCatalog(): Promise<CatalogProduct[]> {
   const { data, error } = await createPublicClient()
     .from("products")
     .select(
-      "id, slug, name, description, pattern, tile_size, thickness_mm, pieces_per_box, box_m2, is_featured, collection:collections(slug, name), variants:product_variants(id, sku, name, color_family, palette, price_cents, stock, position)",
+      "id, slug, name, summary, description, specs, has_plug, is_featured, collection:collections(slug, name), variants:product_variants(id, sku, name, color_family, swatch, photos, prices, stock, position)",
     )
     .eq("is_active", true)
     .eq("variants.is_active", true)
@@ -54,11 +55,15 @@ export async function getCollections(): Promise<Tables<"collections">[]> {
   return data;
 }
 
-export async function getShippingZones(): Promise<Tables<"shipping_zones">[]> {
+/** Where the shop delivers, grouped by zone and then by name. */
+export async function getCountries(): Promise<Country[]> {
   "use cache";
   cacheLife("days");
 
-  const { data, error } = await createPublicClient().from("shipping_zones").select("*").order("position");
-  if (error) throw new Error(`Could not load delivery zones: ${error.message}`);
-  return data;
+  const { data, error } = await createPublicClient()
+    .from("countries")
+    .select("code, name, currency, plug, needs_region, needs_postal_code, zone:shipping_zones(*)")
+    .order("name");
+  if (error) throw new Error(`Could not load delivery countries: ${error.message}`);
+  return data.toSorted((a, b) => a.zone.position - b.zone.position);
 }

@@ -12,6 +12,9 @@ const BOB = "00000000-0000-4000-8000-000000000002";
 /** @type {import("@electric-sql/pglite").PGlite} */
 let db;
 
+const PHOTO = "https://images.unsplash.com/photo-1?w=1600";
+const PRICES = { USD: 9900, EUR: 9500, GBP: 8500 };
+
 /** Runs `work` as an API caller: a signed-in user id, or null for a guest. */
 async function as(userId, work) {
   await db.exec("savepoint caller");
@@ -30,20 +33,21 @@ async function as(userId, work) {
 const rows = async (sql, params) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await rows(sql, params))[0];
 const variant = (sku) => one("select * from product_variants where sku = $1", [sku]);
-const zone = (name) => one("select * from shipping_zones where name = $1", [name]);
+const shippingTo = (code) => one(
+  "select c.currency, c.plug, z.fees, z.free_over from countries c join shipping_zones z on z.id = c.zone_id where c.code = $1", [code],
+);
 
-async function placeOrder({ key = crypto.randomUUID(), items, zoneName = "Fès – Meknès" }) {
+async function placeOrder({ key = crypto.randomUUID(), items, country = "DE", region = "", postal = "10115", expected = null }) {
   const { token } = await one(
-    "select place_order($1, $2, $3, $4, $5, $6, $7, $8, $9) as token",
+    "select place_order($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) as token",
     [
-      key, JSON.stringify(items), zoneIds[zoneName], "Test Buyer", "Buyer@Example.com",
-      "0600000000", "12 Derb Sidi Ahmed", "Fès", "",
+      key, JSON.stringify(items), country, "Test Buyer", "Buyer@Example.com",
+      "+49 30 1234567", "Teststrasse 12", "Berlin", region, postal, "", expected,
     ],
   );
   return token;
 }
-
-let zoneIds = {};
+const readOrder = async (token) => (await one("select get_order_by_token($1) as o", [token])).o;
 
 before(async () => {
   db = await createDatabase();
@@ -53,7 +57,6 @@ before(async () => {
     ALICE, { full_name: "Alice" }, BOB, ADMIN,
   ]);
   await db.query("update profiles set role = 'admin' where id = $1", [ADMIN]);
-  zoneIds = Object.fromEntries((await rows("select id, name from shipping_zones")).map((z) => [z.name, z.id]));
 });
 
 beforeEach(() => db.exec("begin"));
@@ -69,8 +72,8 @@ async function rejects(work, pattern) {
 }
 
 test("seed loads once even when run twice", async () => {
-  assert.equal((await one("select count(*)::int as n from products")).n, 9);
-  assert.equal((await one("select count(*)::int as n from product_variants")).n, 29);
+  assert.equal((await one("select count(*)::int as n from products")).n, 18);
+  assert.equal((await one("select count(*)::int as n from product_variants")).n, 19);
 });
 
 test("sign-up creates a customer profile", async () => {
@@ -87,54 +90,91 @@ test("a customer cannot promote themselves", async () => {
 });
 
 test("a customer cannot edit the catalogue", async () => {
-  await as(ALICE, () => db.exec("update product_variants set price_cents = 1"));
-  assert.equal((await one("select min(price_cents) as p from product_variants")).p, 24000);
+  await as(ALICE, () => db.exec("update product_variants set stock = 99999"));
+  assert.equal((await one("select max(stock) as s from product_variants")).s, 210);
   await rejects(() => as(ALICE, () => db.query("select save_product('{}', '[]')")), /FORBIDDEN/);
   await rejects(() => as(null, () => db.exec("delete from products")), /permission denied/);
 });
 
 test("hidden products are invisible to shoppers but not to admins", async () => {
-  await db.exec("update products set is_active = false where slug = 'khatem'");
-  const sql = "select count(*)::int as n from product_variants where sku like 'KH-%'";
+  await db.exec("update products set is_active = false where slug = 'slab'");
+  const sql = "select count(*)::int as n from product_variants where sku like 'SLB-%'";
   assert.equal((await as(null, () => one(sql))).n, 0);
-  assert.equal((await as(ADMIN, () => one(sql))).n, 3);
+  assert.equal((await as(ADMIN, () => one(sql))).n, 2);
 });
 
 test("a guest order is priced by the database and takes stock", async () => {
-  const before = await variant("SQ-CBT");
+  const before = await variant("ARC-INK");
   const token = await as(null, () =>
     placeOrder({ items: [{ variant_id: before.id, quantity: 4, price_cents: 1 }] }),
   );
-  const order = (await as(null, () => one("select get_order_by_token($1) as o", [token]))).o;
-  assert.equal(order.subtotal_cents, 4 * before.price_cents);
-  assert.equal(order.shipping_cents, (await zone("Fès – Meknès")).fee_cents);
+  const order = await as(null, () => readOrder(token));
+  const { fees } = await shippingTo("DE");
+  assert.equal(order.currency, "EUR");
+  assert.equal(order.subtotal_cents, 4 * before.prices.EUR);
+  assert.ok(order.shipping_cents === 0 || order.shipping_cents === fees.EUR);
   assert.equal(order.total_cents, order.subtotal_cents + order.shipping_cents);
   assert.equal(order.email, "buyer@example.com");
   assert.equal(order.order_items.length, 1);
   assert.equal(order.order_events[0].status, "pending");
   assert.ok(!("id" in order) && !("user_id" in order) && !("idempotency_key" in order));
-  assert.equal((await variant("SQ-CBT")).stock, before.stock - 4);
+  assert.equal((await variant("ARC-INK")).stock, before.stock - 4);
 });
 
-test("delivery is free above the zone threshold", async () => {
-  const v = await variant("SQ-CBT");
-  const token = await placeOrder({ items: [{ variant_id: v.id, quantity: 14 }] });
-  const order = (await one("select get_order_by_token($1) as o", [token])).o;
-  assert.equal(order.shipping_cents, 0);
+test("the delivery country sets currency, fee and plug", async () => {
+  const charger = await variant("B67-WHT");
+  const mouse = await variant("GLD-RED");
+  const items = [{ variant_id: charger.id, quantity: 1 }, { variant_id: mouse.id, quantity: 1 }];
+  for (const [country, region] of [["GB", ""], ["US", "Oregon"], ["AU", "Victoria"], ["MA", ""]]) {
+    const { currency, plug, fees, free_over } = await shippingTo(country);
+    const order = await readOrder(await placeOrder({ items, country, region }));
+    const subtotal = charger.prices[currency] + mouse.prices[currency];
+    assert.equal(order.currency, currency);
+    assert.equal(order.subtotal_cents, subtotal);
+    assert.equal(order.shipping_cents, subtotal >= free_over[currency] ? 0 : fees[currency]);
+    const plugs = Object.fromEntries(order.order_items.map((item) => [item.sku, item.plug]));
+    assert.deepEqual(plugs, { "B67-WHT": plug, "GLD-RED": null });
+  }
+});
+
+test("delivery is free from the zone threshold", async () => {
+  const mouse = await variant("GLD-RED");
+  const { fees } = await shippingTo("DE");
+  const shipping = async (quantity) =>
+    (await readOrder(await placeOrder({ items: [{ variant_id: mouse.id, quantity }] }))).shipping_cents;
+  assert.equal(await shipping(1), fees.EUR); // 65 of 100 EUR
+  assert.equal(await shipping(2), 0);
+});
+
+test("addresses must have what their country needs", async () => {
+  const items = [{ variant_id: (await variant("GLD-RED")).id, quantity: 1 }];
+  await rejects(() => placeOrder({ items, country: "US" }), /REGION_REQUIRED/);
+  await rejects(() => placeOrder({ items, postal: " " }), /POSTAL_CODE_REQUIRED/);
+  await rejects(() => placeOrder({ items, country: "XX" }), /INVALID_COUNTRY/);
+  assert.ok(await placeOrder({ items, country: "AE", postal: "" }));
+});
+
+test("an order is refused when its total is not the one the customer saw", async () => {
+  const mouse = await variant("GLD-RED");
+  const items = [{ variant_id: mouse.id, quantity: 1 }];
+  const total = mouse.prices.EUR + (await shippingTo("DE")).fees.EUR;
+  await rejects(() => placeOrder({ items, expected: total - 1 }), /TOTAL_CHANGED/);
+  assert.equal((await variant("GLD-RED")).stock, mouse.stock);
+  assert.ok(await placeOrder({ items, expected: total }));
 });
 
 test("retrying with the same key returns the same order", async () => {
-  const v = await variant("SQ-CBT");
+  const v = await variant("ARC-INK");
   const key = crypto.randomUUID();
   const items = [{ variant_id: v.id, quantity: 2 }];
   const first = await placeOrder({ key, items });
   assert.equal(await placeOrder({ key, items }), first);
-  assert.equal((await variant("SQ-CBT")).stock, v.stock - 2);
+  assert.equal((await variant("ARC-INK")).stock, v.stock - 2);
 });
 
 test("overselling fails and leaves nothing behind", async () => {
-  const plenty = await variant("SQ-CBT");
-  const scarce = await variant("KH-NGT");
+  const plenty = await variant("ARC-INK");
+  const scarce = await variant("SLB-MRB");
   await rejects(
     () => placeOrder({ items: [
       { variant_id: plenty.id, quantity: 1 },
@@ -142,16 +182,17 @@ test("overselling fails and leaves nothing behind", async () => {
     ] }),
     /INSUFFICIENT_STOCK/,
   );
-  assert.equal((await variant("SQ-CBT")).stock, plenty.stock);
+  assert.equal((await variant("ARC-INK")).stock, plenty.stock);
   assert.equal((await one("select count(*)::int as n from orders")).n, 0);
 });
 
 test("malformed carts are refused", async () => {
-  const v = await variant("SQ-CBT");
+  const v = await variant("ARC-INK");
   const bad = [
     [],
     [{ variant_id: v.id, quantity: 0 }],
     [{ variant_id: v.id, quantity: -3 }],
+    [{ variant_id: v.id, quantity: 21 }],
     [{ variant_id: v.id }],
     [{ variant_id: v.id, quantity: 1 }, { variant_id: v.id, quantity: 1 }],
   ];
@@ -163,7 +204,7 @@ test("malformed carts are refused", async () => {
 });
 
 test("customers see only their own orders", async () => {
-  const v = await variant("SQ-CBT");
+  const v = await variant("ARC-INK");
   await as(ALICE, () => placeOrder({ items: [{ variant_id: v.id, quantity: 1 }] }));
   const counts = "select (select count(*)::int from orders) as o, (select count(*)::int from order_items) as i, (select count(*)::int from order_events) as e";
   assert.deepEqual(await as(ALICE, () => one(counts)), { o: 1, i: 1, e: 1 });
@@ -174,7 +215,7 @@ test("customers see only their own orders", async () => {
 });
 
 test("order status follows the allowed path and cancelling restocks", async () => {
-  const v = await variant("SQ-CBT");
+  const v = await variant("ARC-INK");
   await placeOrder({ items: [{ variant_id: v.id, quantity: 5 }] });
   const { id } = await one("select id from orders");
   const move = (user, status) => as(user, () => db.query("select set_order_status($1, $2)", [id, status]));
@@ -182,45 +223,61 @@ test("order status follows the allowed path and cancelling restocks", async () =
   await rejects(() => move(ALICE, "confirmed"), /FORBIDDEN/);
   await rejects(() => move(ADMIN, "delivered"), /INVALID_TRANSITION/);
   await move(ADMIN, "confirmed");
-  assert.equal((await variant("SQ-CBT")).stock, v.stock - 5);
+  assert.equal((await variant("ARC-INK")).stock, v.stock - 5);
   await move(ADMIN, "cancelled");
-  assert.equal((await variant("SQ-CBT")).stock, v.stock);
+  assert.equal((await variant("ARC-INK")).stock, v.stock);
   await rejects(() => move(ADMIN, "cancelled"), /INVALID_TRANSITION/);
 });
 
 test("saving a product keeps sales made while the form was open", async () => {
-  const product = await one("select * from products where slug = 'khatem'");
+  const product = await one("select * from products where slug = 'slab'");
   const variants = (await rows("select * from product_variants where product_id = $1 order by position", [product.id]))
     .map((v) => ({ ...v, stock_seen: v.stock }));
   await placeOrder({ items: [{ variant_id: variants[0].id, quantity: 3 }] });
 
-  // Admin adds 10 boxes to the first variant, drops the last one, adds a new one.
+  // Admin adds 10 units to the first variant, drops the second, adds a new one.
   const edited = [
     { ...variants[0], stock: variants[0].stock + 10 },
-    variants[1],
-    { id: null, sku: "KH-NEW", name: "Clay", color_family: "red", palette: ["#b8674a"], price_cents: 90000, stock: 5, stock_seen: 0, is_active: true, position: 3 },
+    { id: null, sku: "SLB-NEW", name: "Moss", color_family: "green", swatch: "#4e6b52", photos: [PHOTO], prices: PRICES, stock: 5, stock_seen: 0, is_active: true, position: 2 },
   ];
   await as(ADMIN, () =>
     db.query("select save_product($1, $2)", [
-      JSON.stringify({ ...product, name: "Khatem XL" }), JSON.stringify(edited),
+      JSON.stringify({ ...product, name: "Slab XL" }), JSON.stringify(edited),
     ]),
   );
 
   assert.equal((await variant(variants[0].sku)).stock, variants[0].stock + 10 - 3);
-  assert.equal(await variant(variants[2].sku), undefined);
-  assert.equal((await variant("KH-NEW")).stock, 5);
-  assert.equal((await one("select name from products where id = $1", [product.id])).name, "Khatem XL");
+  assert.equal(await variant(variants[1].sku), undefined);
+  assert.equal((await variant("SLB-NEW")).stock, 5);
+  assert.equal((await one("select name from products where id = $1", [product.id])).name, "Slab XL");
 });
 
 test("admins can create a product", async () => {
   const collection = await one("select id from collections limit 1");
   const { id } = await as(ADMIN, () => one("select save_product($1, $2) as id", [
     JSON.stringify({
-      id: null, collection_id: collection.id, slug: "new-tile", name: "New tile", description: "",
-      pattern: "square", tile_size: "5 × 5 cm", thickness_mm: 10, pieces_per_box: 200, box_m2: 0.5,
+      id: null, collection_id: collection.id, slug: "new-hub", name: "New hub", summary: "A hub", description: "",
+      specs: [{ label: "Ports", value: "4" }], has_plug: false,
       is_active: false, is_featured: false,
     }),
-    JSON.stringify([{ id: null, sku: "NEW-1", name: "Milk", color_family: "white", palette: ["#ffffff"], price_cents: 100, stock: 1, stock_seen: 0, is_active: true, position: 1 }]),
+    JSON.stringify([{ id: null, sku: "NEW-1", name: "Chalk", color_family: "white", swatch: "#ffffff", photos: [PHOTO], prices: PRICES, stock: 1, stock_seen: 0, is_active: true, position: 1 }]),
   ]));
-  assert.ok(id);
+  assert.deepEqual((await one("select specs from products where id = $1", [id])).specs, [{ label: "Ports", value: "4" }]);
+});
+
+test("a finish needs a photo, and orders keep the one they were sold with", async () => {
+  await rejects(() => db.query("update product_variants set photos = '{}' where sku = 'ARC-INK'"), /check constraint/);
+  const sold = await variant("ARC-INK");
+  const token = await placeOrder({ items: [{ variant_id: sold.id, quantity: 1 }] });
+  await db.query("update product_variants set photos = $1 where id = $2", [[PHOTO], sold.id]);
+  assert.equal((await readOrder(token)).order_items[0].photo, sold.photos[0]);
+});
+
+test("a finish needs a price in every currency", async () => {
+  for (const prices of [{ USD: 100, EUR: 100 }, { ...PRICES, GBP: 0 }, {}]) {
+    await rejects(
+      () => db.query("update product_variants set prices = $1 where sku = 'ARC-INK'", [JSON.stringify(prices)]),
+      /check constraint/,
+    );
+  }
 });

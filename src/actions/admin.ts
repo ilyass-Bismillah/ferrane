@@ -27,7 +27,7 @@ export async function setOrderStatus(orderId: string, status: OrderStatus): Prom
           : "The status was not changed. Try again.",
     };
   }
-  // Cancelling returns boxes to stock.
+  // Cancelling returns the items to stock.
   if (status === "cancelled") updateTag(CATALOG_TAG);
   refresh();
   return { ok: true };
@@ -49,11 +49,9 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
       slug: product.slug,
       name: product.name,
       description: product.description,
-      pattern: product.pattern,
-      tile_size: product.tileSize,
-      thickness_mm: product.thicknessMm,
-      pieces_per_box: product.piecesPerBox,
-      box_m2: product.boxM2,
+      summary: product.summary,
+      specs: product.specs,
+      has_plug: product.hasPlug,
       is_active: product.isActive,
       is_featured: product.isFeatured,
     },
@@ -62,8 +60,13 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
       sku: variant.sku,
       name: variant.name,
       color_family: variant.colorFamily,
-      palette: variant.palette,
-      price_cents: Math.round(variant.price * 100),
+      swatch: variant.swatch,
+      photos: variant.photos,
+      prices: {
+        USD: Math.round(variant.prices.USD * 100),
+        EUR: Math.round(variant.prices.EUR * 100),
+        GBP: Math.round(variant.prices.GBP * 100),
+      },
       stock: variant.stock,
       stock_seen: variant.stockSeen,
       is_active: variant.isActive,
@@ -75,7 +78,7 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
     if (error.code === "23505") {
       return error.message.includes("slug")
         ? { ok: false, message: "That web address is taken.", errors: { slug: "Already used by another product" } }
-        : { ok: false, message: "Two glazes share a SKU. Each needs its own." };
+        : { ok: false, message: "Two finishes share a SKU. Each needs its own." };
     }
     console.error("save_product failed", error.code, error.message);
     return { ok: false, message: "The product was not saved. Try again." };

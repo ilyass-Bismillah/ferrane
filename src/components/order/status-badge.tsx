@@ -3,7 +3,7 @@ import { STATUS_LABEL, type OrderStatus } from "@/lib/order-status";
 import { cn } from "@/lib/utils";
 
 const tone: Record<OrderStatus, string> = {
-  pending: "bg-saffron/25 text-foreground",
+  pending: "bg-signal/20 text-foreground",
   confirmed: "bg-secondary text-foreground",
   shipped: "bg-primary/15 text-primary",
   delivered: "bg-primary text-primary-foreground",

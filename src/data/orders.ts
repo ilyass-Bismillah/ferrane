@@ -28,7 +28,7 @@ export async function getMyOrders() {
   const supabase = await createSessionClient();
   const { data, error } = await supabase
     .from("orders")
-    .select("number, access_token, status, total_cents, created_at, order_items(id, product_name, variant_name, pattern, palette, quantity)")
+    .select("number, access_token, status, currency, total_cents, created_at, order_items(id, product_name, variant_name, photo, quantity)")
     // Admins can read every order, so ownership is spelled out here.
     .eq("user_id", viewer.id)
     .order("created_at", { ascending: false })
@@ -45,7 +45,7 @@ export async function getOrders({ status, page }: { status: OrderStatus | null; 
   const from = (page - 1) * ORDERS_PER_PAGE;
   let query = supabase
     .from("orders")
-    .select("id, number, status, full_name, city, total_cents, created_at", { count: "exact" })
+    .select("id, number, status, full_name, city, country_name, currency, total_cents, created_at", { count: "exact" })
     .order("created_at", { ascending: false })
     .range(from, from + ORDERS_PER_PAGE - 1);
   if (status) query = query.eq("status", status);

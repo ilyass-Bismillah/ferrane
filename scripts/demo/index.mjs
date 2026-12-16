@@ -8,11 +8,11 @@ import { createAuth, readToken } from "./auth.mjs";
 import { createDatabase } from "./database.mjs";
 import { createRest } from "./rest.mjs";
 
-const admin = { email: "admin@ferrane.test", password: "demo-admin", data: { full_name: "Demo Admin" } };
+const admin = { email: "admin@halfwave.test", password: "demo-admin", data: { full_name: "Demo Admin" } };
 const port = process.env.PORT ?? "3000";
 
 const db = await createDatabase();
-// Derive glaze ids from the SKU, so a cart in the browser survives a restart.
+// Derive finish ids from the SKU, so a cart in the browser survives a restart.
 await db.exec(`
   update public.product_variants
   set id = overlay(overlay(md5(sku) placing '4' from 13) placing '8' from 17)::uuid

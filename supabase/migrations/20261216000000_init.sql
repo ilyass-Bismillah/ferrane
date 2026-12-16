@@ -1,5 +1,6 @@
--- Ferrane: schema, access rules and order functions.
--- Money is stored as integer centimes. Stock and quantities are counted in boxes.
+-- Halfwave: schema, access rules and order functions.
+-- Money is stored as integer cents. Prices are set per currency instead of being
+-- converted, so every market sees a price someone chose.
 
 create schema if not exists private;
 
@@ -13,13 +14,13 @@ create type public.order_status as enum (
   'pending', 'confirmed', 'shipped', 'delivered', 'cancelled'
 );
 
-create type public.tile_pattern as enum (
-  'square', 'checker', 'bejmat', 'herringbone', 'triangles',
-  'hexagon', 'scale', 'star-cross', 'khatem'
-);
+create type public.currency as enum ('USD', 'EUR', 'GBP');
+
+-- Two-pin plugs, named by their international type letter.
+create type public.plug_type as enum ('A', 'C', 'G', 'I');
 
 create type public.color_family as enum (
-  'white', 'blue', 'green', 'yellow', 'red', 'black'
+  'black', 'white', 'grey', 'blue', 'green', 'red', 'yellow'
 );
 
 -- ---------------------------------------------------------------------------
@@ -47,12 +48,12 @@ create table public.products (
   collection_id uuid not null references public.collections (id) on delete restrict,
   slug text not null unique check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   name text not null check (char_length(name) between 2 and 80),
+  summary text not null check (char_length(summary) between 2 and 80),
   description text not null default '',
-  pattern public.tile_pattern not null,
-  tile_size text not null,
-  thickness_mm int not null check (thickness_mm between 3 and 40),
-  pieces_per_box int not null check (pieces_per_box > 0),
-  box_m2 numeric(5, 2) not null check (box_m2 > 0),
+  -- Ordered list of {label, value}. Shared labels line up on the compare page.
+  specs jsonb not null default '[]' check (jsonb_typeof(specs) = 'array'),
+  -- Plugs into the wall, so it ships with the plug of the delivery country.
+  has_plug boolean not null default false,
   is_active boolean not null default true,
   is_featured boolean not null default false,
   created_at timestamptz not null default now()
@@ -64,10 +65,18 @@ create table public.product_variants (
   sku text not null unique check (char_length(sku) between 3 and 40),
   name text not null check (char_length(name) between 2 and 60),
   color_family public.color_family not null,
-  palette text[] not null check (
-    array_to_string(palette, ',') ~ '^#[0-9a-f]{6}(,#[0-9a-f]{6}){0,3}$'
+  -- The small colour dot in lists and pickers.
+  swatch text not null check (swatch ~ '^#[0-9a-f]{6}$'),
+  -- Addresses of this finish's photos. The first one stands for it everywhere.
+  photos text[] not null check (
+    cardinality(photos) between 1 and 6 and array_position(photos, null) is null
   ),
-  price_cents int not null check (price_cents > 0),
+  -- {"USD": 100, "EUR": 100, "GBP": 100}
+  prices jsonb not null check (
+    coalesce((prices ->> 'USD')::int, 0) > 0
+    and coalesce((prices ->> 'EUR')::int, 0) > 0
+    and coalesce((prices ->> 'GBP')::int, 0) > 0
+  ),
   stock int not null default 0 check (stock >= 0),
   position int not null default 0,
   is_active boolean not null default true
@@ -76,11 +85,30 @@ create table public.product_variants (
 create table public.shipping_zones (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
-  cities text not null default '',
-  fee_cents int not null check (fee_cents >= 0),
-  free_over_cents int check (free_over_cents > 0),
+  fees jsonb not null check (
+    coalesce((fees ->> 'USD')::int, -1) >= 0
+    and coalesce((fees ->> 'EUR')::int, -1) >= 0
+    and coalesce((fees ->> 'GBP')::int, -1) >= 0
+  ),
+  -- Subtotal from which delivery is free.
+  free_over jsonb not null check (
+    coalesce((free_over ->> 'USD')::int, 0) > 0
+    and coalesce((free_over ->> 'EUR')::int, 0) > 0
+    and coalesce((free_over ->> 'GBP')::int, 0) > 0
+  ),
   eta_days text not null,
   position int not null default 0
+);
+
+-- The delivery country decides currency, delivery fee and plug.
+create table public.countries (
+  code text primary key check (code ~ '^[A-Z]{2}$'),
+  name text not null unique,
+  zone_id uuid not null references public.shipping_zones (id) on delete restrict,
+  currency public.currency not null,
+  plug public.plug_type not null,
+  needs_region boolean not null default false,
+  needs_postal_code boolean not null default true
 );
 
 create table public.orders (
@@ -97,10 +125,12 @@ create table public.orders (
   phone text not null check (char_length(phone) between 6 and 30),
   address text not null check (char_length(address) between 5 and 300),
   city text not null check (char_length(city) between 2 and 80),
+  region text not null default '' check (char_length(region) <= 80),
+  postal_code text not null default '' check (char_length(postal_code) <= 16),
+  country_code text not null,
+  country_name text not null,
   note text not null default '' check (char_length(note) <= 500),
-  zone_name text not null,
-  payment_method text not null default 'cash_on_delivery'
-    check (payment_method = 'cash_on_delivery'),
+  currency public.currency not null,
   subtotal_cents int not null check (subtotal_cents >= 0),
   shipping_cents int not null check (shipping_cents >= 0),
   total_cents int generated always as (subtotal_cents + shipping_cents) stored,
@@ -115,9 +145,9 @@ create table public.order_items (
   product_name text not null,
   variant_name text not null,
   sku text not null,
-  pattern public.tile_pattern not null,
-  palette text[] not null,
-  box_m2 numeric(5, 2) not null,
+  photo text not null,
+  -- Null when the product has no mains plug.
+  plug public.plug_type,
   unit_price_cents int not null check (unit_price_cents > 0),
   quantity int not null check (quantity > 0)
 );
@@ -130,6 +160,7 @@ create table public.order_events (
 );
 
 create index products_collection_idx on public.products (collection_id);
+create index countries_zone_idx on public.countries (zone_id);
 create index variants_product_idx on public.product_variants (product_id, position);
 create index orders_user_idx on public.orders (user_id, created_at desc);
 create index orders_status_idx on public.orders (status, created_at desc);
@@ -182,13 +213,17 @@ create trigger on_auth_user_created
 create function public.place_order(
   p_idempotency_key uuid,
   p_items jsonb,
-  p_zone_id uuid,
+  p_country text,
   p_full_name text,
   p_email text,
   p_phone text,
   p_address text,
   p_city text,
-  p_note text default ''
+  p_region text default '',
+  p_postal_code text default '',
+  p_note text default '',
+  -- What the customer was shown. The order is refused if it no longer matches.
+  p_expected_total int default null
 )
 returns uuid
 language plpgsql
@@ -198,8 +233,10 @@ as $$
 declare
   v_token uuid;
   v_order_id uuid;
+  v_country public.countries;
   v_zone public.shipping_zones;
   v_line record;
+  v_price int;
   v_subtotal bigint := 0;
   v_shipping int;
   v_found int := 0;
@@ -230,30 +267,38 @@ begin
 
   if v_wanted <> jsonb_array_length(p_items) or exists (
     select 1 from jsonb_to_recordset(p_items) as i (variant_id uuid, quantity int)
-    where i.quantity is null or i.quantity not between 1 and 500
+    where i.quantity is null or i.quantity not between 1 and 20
   ) then
     raise exception 'INVALID_ITEMS';
   end if;
 
-  select * into v_zone from public.shipping_zones where id = p_zone_id;
+  select * into v_country from public.countries where code = p_country;
   if not found then
-    raise exception 'INVALID_ZONE';
+    raise exception 'INVALID_COUNTRY';
   end if;
+  if v_country.needs_region and trim(coalesce(p_region, '')) = '' then
+    raise exception 'REGION_REQUIRED';
+  end if;
+  if v_country.needs_postal_code and trim(coalesce(p_postal_code, '')) = '' then
+    raise exception 'POSTAL_CODE_REQUIRED';
+  end if;
+  select * into v_zone from public.shipping_zones where id = v_country.zone_id;
 
   insert into public.orders (
-    idempotency_key, user_id, full_name, email, phone, address, city, note,
-    zone_name, subtotal_cents, shipping_cents
+    idempotency_key, user_id, full_name, email, phone, address, city, region,
+    postal_code, country_code, country_name, note, currency, subtotal_cents, shipping_cents
   ) values (
     p_idempotency_key, auth.uid(), trim(p_full_name), lower(trim(p_email)),
-    trim(p_phone), trim(p_address), trim(p_city), trim(coalesce(p_note, '')),
-    v_zone.name, 0, 0
+    trim(p_phone), trim(p_address), trim(p_city), trim(coalesce(p_region, '')),
+    trim(coalesce(p_postal_code, '')), v_country.code, v_country.name,
+    trim(coalesce(p_note, '')), v_country.currency, 0, 0
   )
   returning id, access_token into v_order_id, v_token;
 
   -- Rows are locked in id order so two carts sharing products cannot deadlock.
   for v_line in
-    select v.id, v.sku, v.name as variant_name, v.palette, v.price_cents, v.stock,
-           p.name as product_name, p.pattern, p.box_m2, i.quantity
+    select v.id, v.sku, v.name as variant_name, v.photos[1] as photo, v.prices, v.stock,
+           p.name as product_name, p.has_plug, i.quantity
     from jsonb_to_recordset(p_items) as i (variant_id uuid, quantity int)
     join public.product_variants v on v.id = i.variant_id
     join public.products p on p.id = v.product_id
@@ -270,19 +315,22 @@ begin
         )::text;
     end if;
 
+    v_price := (v_line.prices ->> v_country.currency::text)::int;
+
     update public.product_variants
     set stock = stock - v_line.quantity
     where id = v_line.id;
 
     insert into public.order_items (
-      order_id, variant_id, product_name, variant_name, sku, pattern, palette,
-      box_m2, unit_price_cents, quantity
+      order_id, variant_id, product_name, variant_name, sku, photo,
+      plug, unit_price_cents, quantity
     ) values (
       v_order_id, v_line.id, v_line.product_name, v_line.variant_name, v_line.sku,
-      v_line.pattern, v_line.palette, v_line.box_m2, v_line.price_cents, v_line.quantity
+      v_line.photo,
+      case when v_line.has_plug then v_country.plug end, v_price, v_line.quantity
     );
 
-    v_subtotal := v_subtotal + v_line.price_cents::bigint * v_line.quantity;
+    v_subtotal := v_subtotal + v_price::bigint * v_line.quantity;
     v_found := v_found + 1;
   end loop;
 
@@ -291,9 +339,13 @@ begin
   end if;
 
   v_shipping := case
-    when v_zone.free_over_cents is not null and v_subtotal >= v_zone.free_over_cents then 0
-    else v_zone.fee_cents
+    when v_subtotal >= (v_zone.free_over ->> v_country.currency::text)::int then 0
+    else (v_zone.fees ->> v_country.currency::text)::int
   end;
+
+  if p_expected_total <> v_subtotal + v_shipping then
+    raise exception 'TOTAL_CHANGED';
+  end if;
 
   update public.orders
   set subtotal_cents = v_subtotal, shipping_cents = v_shipping
@@ -332,7 +384,7 @@ as $$
 $$;
 
 -- Moves an order along pending > confirmed > shipped > delivered. Cancelling is
--- possible until it ships, and puts the boxes back in stock.
+-- possible until it ships, and puts the items back in stock.
 create function public.set_order_status(p_order_id uuid, p_status public.order_status)
 returns void
 language plpgsql
@@ -409,19 +461,18 @@ begin
 
   if v_id is null then
     insert into public.products (
-      collection_id, slug, name, description, pattern, tile_size, thickness_mm,
-      pieces_per_box, box_m2, is_active, is_featured
+      collection_id, slug, name, summary, description, specs, has_plug,
+      is_active, is_featured
     )
-    select r.collection_id, r.slug, r.name, r.description, r.pattern, r.tile_size, r.thickness_mm,
-           r.pieces_per_box, r.box_m2, r.is_active, r.is_featured
+    select r.collection_id, r.slug, r.name, r.summary, r.description, r.specs, r.has_plug,
+           r.is_active, r.is_featured
     from jsonb_populate_record(null::public.products, p_product) r
     returning id into v_id;
   else
     update public.products p
     set collection_id = r.collection_id, slug = r.slug, name = r.name,
-        description = r.description, pattern = r.pattern, tile_size = r.tile_size,
-        thickness_mm = r.thickness_mm, pieces_per_box = r.pieces_per_box,
-        box_m2 = r.box_m2, is_active = r.is_active, is_featured = r.is_featured
+        summary = r.summary, description = r.description,
+        specs = r.specs, has_plug = r.has_plug, is_active = r.is_active, is_featured = r.is_featured
     from jsonb_populate_record(null::public.products, p_product) r
     where p.id = v_id;
     if not found then
@@ -437,21 +488,21 @@ begin
 
   for v_variant in
     select * from jsonb_to_recordset(p_variants) as i (
-      id uuid, sku text, name text, color_family public.color_family, palette text[],
-      price_cents int, stock int, stock_seen int, is_active boolean, position int
+      id uuid, sku text, name text, color_family public.color_family, swatch text, photos text[],
+      prices jsonb, stock int, stock_seen int, is_active boolean, position int
     )
   loop
     if v_variant.id is null then
       insert into public.product_variants (
-        product_id, sku, name, color_family, palette, price_cents, stock, is_active, position
+        product_id, sku, name, color_family, swatch, photos, prices, stock, is_active, position
       ) values (
-        v_id, v_variant.sku, v_variant.name, v_variant.color_family, v_variant.palette,
-        v_variant.price_cents, v_variant.stock, v_variant.is_active, v_variant.position
+        v_id, v_variant.sku, v_variant.name, v_variant.color_family, v_variant.swatch, v_variant.photos,
+        v_variant.prices, v_variant.stock, v_variant.is_active, v_variant.position
       );
     else
       update public.product_variants v
       set sku = v_variant.sku, name = v_variant.name, color_family = v_variant.color_family,
-          palette = v_variant.palette, price_cents = v_variant.price_cents,
+          swatch = v_variant.swatch, photos = v_variant.photos, prices = v_variant.prices,
           stock = greatest(0, v.stock + v_variant.stock - v_variant.stock_seen),
           is_active = v_variant.is_active, position = v_variant.position
       where v.id = v_variant.id and v.product_id = v_id;
@@ -473,8 +524,8 @@ revoke all on all functions in schema private from public;
 grant usage on schema public, private to anon, authenticated;
 grant execute on function private.is_admin() to anon, authenticated;
 
-grant select on public.collections, public.products, public.product_variants, public.shipping_zones
-  to anon, authenticated;
+grant select on public.collections, public.products, public.product_variants,
+  public.shipping_zones, public.countries to anon, authenticated;
 grant insert, update, delete on public.products, public.product_variants to authenticated;
 
 -- Column grant: a customer can rename themselves but cannot touch `role`.
@@ -484,8 +535,9 @@ grant update (full_name, phone) on public.profiles to authenticated;
 -- Orders are read-only through the API. Writes go through the functions above.
 grant select on public.orders, public.order_items, public.order_events to authenticated;
 
-grant execute on function public.place_order(uuid, jsonb, uuid, text, text, text, text, text, text)
-  to anon, authenticated;
+grant execute on function public.place_order(
+  uuid, jsonb, text, text, text, text, text, text, text, text, text, int
+) to anon, authenticated;
 grant execute on function public.get_order_by_token(uuid) to anon, authenticated;
 grant execute on function public.set_order_status(uuid, public.order_status) to authenticated;
 grant execute on function public.save_product(jsonb, jsonb) to authenticated;
@@ -495,6 +547,7 @@ alter table public.collections enable row level security;
 alter table public.products enable row level security;
 alter table public.product_variants enable row level security;
 alter table public.shipping_zones enable row level security;
+alter table public.countries enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 alter table public.order_events enable row level security;
@@ -506,6 +559,7 @@ create policy "update own profile" on public.profiles for update to authenticate
 
 create policy "collections are public" on public.collections for select using (true);
 create policy "zones are public" on public.shipping_zones for select using (true);
+create policy "countries are public" on public.countries for select using (true);
 
 create policy "active products are public" on public.products for select
   using (is_active or (select private.is_admin()));

@@ -2,12 +2,13 @@ import type { CatalogProduct } from "@/data/catalog";
 import type { Enums } from "@/lib/database.types";
 
 export const COLORS: { value: Enums<"color_family">; label: string; swatch: string }[] = [
-  { value: "white", label: "White", swatch: "#e9e6dc" },
-  { value: "blue", label: "Blue", swatch: "#1f4aa0" },
-  { value: "green", label: "Green", swatch: "#1d5a44" },
-  { value: "yellow", label: "Yellow", swatch: "#d79a1e" },
-  { value: "red", label: "Red", swatch: "#7c2a26" },
-  { value: "black", label: "Black", swatch: "#23272b" },
+  { value: "black", label: "Black", swatch: "#26282c" },
+  { value: "white", label: "White", swatch: "#f1efe9" },
+  { value: "grey", label: "Grey", swatch: "#a9aeb2" },
+  { value: "blue", label: "Blue", swatch: "#2e54c4" },
+  { value: "green", label: "Green", swatch: "#4e8a6b" },
+  { value: "red", label: "Red", swatch: "#c4432f" },
+  { value: "yellow", label: "Yellow", swatch: "#f2c230" },
 ];
 
 export const SORTS = [
@@ -42,23 +43,26 @@ export function parseFilters(params: RawParams): CatalogFilters {
   };
 }
 
-/** Lowercases and strips accents, so "fes" finds "Fès Blue". */
+/** Lowercases and strips accents, so "cafe" finds "Café". */
 const normalise = (text: string) =>
   text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+// Prices keep the same order in every currency, so one of them is enough to sort by.
 const lowestPrice = (product: CatalogProduct) =>
-  Math.min(...product.variants.map((variant) => variant.price_cents));
+  Math.min(...product.variants.map((variant) => variant.prices.USD));
 
 /**
  * Each result keeps only its matching variants, so a search for green shows the
- * green glaze on the card and prices it correctly.
+ * green finish on the card and prices it correctly.
  */
 export function filterCatalog(products: CatalogProduct[], filters: CatalogFilters): CatalogProduct[] {
   const words = normalise(filters.query).split(/\s+/).filter(Boolean);
 
   const matches = products.flatMap((product) => {
     if (filters.collection && product.collection.slug !== filters.collection) return [];
-    const productText = normalise(`${product.name} ${product.collection.name} ${product.tile_size}`);
+    const productText = normalise(
+      [product.name, product.summary, product.collection.name, ...product.specs.map((spec) => spec.value)].join(" "),
+    );
 
     const variants = product.variants.filter((variant) => {
       if (filters.color && variant.color_family !== filters.color) return false;

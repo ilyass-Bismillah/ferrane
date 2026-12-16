@@ -8,6 +8,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: base },
     { url: `${base}/shop` },
+    { url: `${base}/compare` },
     ...products.map((product) => ({ url: `${base}/shop/${product.slug}` })),
   ];
 }

@@ -83,8 +83,8 @@ export function CatalogToolbar({ collections, filters, children }: Props) {
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
-              aria-label="Search tiles"
-              placeholder="Cobalt, star, 10 × 10"
+              aria-label="Search products"
+              placeholder="USB-C, keyboard, 65 W"
               value={query}
               maxLength={60}
               onChange={(event) => search(event.target.value)}
@@ -104,7 +104,7 @@ export function CatalogToolbar({ collections, filters, children }: Props) {
                   onClick={() => apply({ color: active ? null : color.value })}
                   style={{ backgroundColor: color.swatch }}
                   className={cn(
-                    "size-9 border border-foreground/10 outline-2 outline-offset-2 transition-[outline-color] focus-visible:outline-ring",
+                    "size-9 rounded-full border border-foreground/15 outline-2 outline-offset-2 transition-[outline-color] focus-visible:outline-ring",
                     active ? "outline-foreground" : "outline-transparent hover:outline-input",
                   )}
                 />

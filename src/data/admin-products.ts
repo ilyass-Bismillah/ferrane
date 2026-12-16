@@ -8,7 +8,7 @@ export async function getAllProducts() {
   const supabase = await createSessionClient();
   const { data, error } = await supabase
     .from("products")
-    .select("id, slug, name, pattern, is_active, is_featured, collection:collections(name), variants:product_variants(id, name, palette, price_cents, stock, is_active, position)")
+    .select("id, slug, name, is_active, is_featured, collection:collections(name), variants:product_variants(id, name, photos, prices, stock, is_active, position)")
     .order("name")
     .order("position", { referencedTable: "variants" });
   if (error) throw new Error(`Could not load products: ${error.message}`);

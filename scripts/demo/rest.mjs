@@ -5,6 +5,7 @@
 const RELATIONS = [
   ["products", "collection_id", "collections"],
   ["product_variants", "product_id", "products"],
+  ["countries", "zone_id", "shipping_zones"],
   ["order_items", "order_id", "orders"],
   ["order_events", "order_id", "orders"],
 ];
@@ -90,7 +91,7 @@ function compile({ table, nodes, alias, query, params, path = [] }) {
 
 async function callFunction(tx, name, args) {
   const names = Object.keys(args);
-  const values = names.map((key) => (typeof args[key] === "object" ? JSON.stringify(args[key]) : args[key]));
+  const values = names.map((key) => (args[key] !== null && typeof args[key] === "object" ? JSON.stringify(args[key]) : args[key]));
   const list = names.map((key, index) => `${ident(key)} => $${index + 1}`).join(", ");
   const { rows } = await tx.query(`select to_jsonb(public.${ident(name)}(${list})) as result`, values);
   return [200, rows[0].result];

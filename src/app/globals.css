@@ -5,34 +5,44 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * The tiles bring the colour. Everything around them stays the cool white of
- * raw tin glaze, with bottle green for actions and saffron for small marks.
+ * The products bring the colour. Everything around them is ink on white, with
+ * one orange for small marks.
  */
 :root {
-  --background: #f6f7f5;
-  --foreground: #14201c;
+  --background: #ffffff;
+  --foreground: #15171a;
   --card: #ffffff;
-  --card-foreground: #14201c;
+  --card-foreground: #15171a;
   --popover: #ffffff;
-  --popover-foreground: #14201c;
-  --primary: #17493a;
-  --primary-foreground: #f6f7f5;
-  --secondary: #e6e9e4;
-  --secondary-foreground: #14201c;
-  --muted: #ebeee9;
-  --muted-foreground: #55625c;
-  --accent: #ebeee9;
-  --accent-foreground: #14201c;
-  --destructive: #a12c25;
-  --border: #d3d9d2;
-  --input: #a9b3ab;
-  --ring: #2f7a62;
-  --saffron: #d79a1e;
-  --radius: 2px;
+  --popover-foreground: #15171a;
+  --primary: #15171a;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef0;
+  --secondary-foreground: #15171a;
+  --muted: #f2f3f4;
+  --muted-foreground: #5a6067;
+  --accent: #f2f3f4;
+  --accent-foreground: #15171a;
+  --destructive: #c22f1c;
+  --border: #dfe2e5;
+  --input: #a7adb4;
+  --ring: #2b5bd7;
+  --signal: #f0592b;
+  --radius: 0.625rem;
+}
+
+/* <Price> prints every currency; only the visitor's one is shown. */
+[data-price] {
+  display: none;
+}
+[data-currency="USD"] [data-price="USD"],
+[data-currency="EUR"] [data-price="EUR"],
+[data-currency="GBP"] [data-price="GBP"] {
+  display: inline;
 }
 
 @theme inline {
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
 
   --color-background: var(--background);
@@ -53,20 +63,19 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-saffron: var(--saffron);
+  --color-signal: var(--signal);
 
-  --radius-sm: var(--radius);
-  --radius-md: var(--radius);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.6);
+  --radius-2xl: calc(var(--radius) * 2.4);
 }
 
-/* Archivo's width axis: wide for headings, normal for reading. */
 @utility display {
-  font-stretch: 120%;
-  font-weight: 680;
-  letter-spacing: -0.025em;
-  line-height: 1.04;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1;
   text-wrap: balance;
 }
 
@@ -93,7 +102,7 @@
     @apply bg-background text-foreground antialiased;
   }
   ::selection {
-    background: var(--saffron);
+    background: var(--signal);
     color: var(--foreground);
   }
   button:not(:disabled),

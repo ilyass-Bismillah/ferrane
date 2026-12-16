@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { DemoNote } from "@/components/demo-note";
 import { OrderContact, OrderItems, OrderTimeline } from "@/components/order/order-details";
 import { Skeleton } from "@/components/ui/skeleton";
 import { store } from "@/config/store";
@@ -14,9 +15,9 @@ export const metadata: Metadata = {
 };
 
 const headline = {
-  pending: "Thank you. We will call you.",
+  pending: "Thank you. We have your order.",
   confirmed: "Confirmed and being packed.",
-  shipped: "Your tiles are on the road.",
+  shipped: "On its way to you.",
   delivered: "Delivered.",
   cancelled: "This order was cancelled.",
 };
@@ -49,7 +50,7 @@ async function Order({ params }: Pick<PageProps<"/order/[token]">, "params">) {
         <p className="max-w-prose text-muted-foreground">
           Order {order.number}.{" "}
           {order.status === "pending" &&
-            `Expect a call on ${order.phone} to agree a delivery day. Bookmark this page to check on the order later.`}
+            "Bookmark this page to check on it later."}
         </p>
       </header>
       <div className="grid gap-12 lg:grid-cols-[1.6fr_1fr] lg:gap-16">
@@ -63,6 +64,7 @@ async function Order({ params }: Pick<PageProps<"/order/[token]">, "params">) {
             <h2 className="font-semibold">Delivering to</h2>
             <OrderContact order={order} />
           </section>
+          {store.isDemo && <DemoNote />}
           <p className="text-sm text-muted-foreground">
             Something wrong? Write to{" "}
             <a href={`mailto:${store.email}`} className="underline underline-offset-4">{store.email}</a> with the order number.

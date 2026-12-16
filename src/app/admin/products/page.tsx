@@ -2,14 +2,14 @@ import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { TileImage } from "@/components/tile-image";
+import { ProductImage } from "@/components/product-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { store } from "@/config/store";
 import { getAllProducts } from "@/data/admin-products";
-import { formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export default function AdminProductsPage() {
@@ -34,8 +34,8 @@ async function Products() {
         <TableRow>
           <TableHead>Product</TableHead>
           <TableHead>Collection</TableHead>
-          <TableHead>Boxes in stock, by glaze</TableHead>
-          <TableHead className="text-right">From</TableHead>
+          <TableHead>In stock, by finish</TableHead>
+          <TableHead className="text-right">From, USD</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -43,9 +43,9 @@ async function Products() {
           <TableRow key={product.id} className="relative">
             <TableCell>
               <div className="flex items-center gap-3">
-                <div className="size-12 shrink-0">
+                <div className="relative size-12 shrink-0 overflow-hidden rounded-lg">
                   {product.variants[0] && (
-                    <TileImage pattern={product.pattern} palette={product.variants[0].palette} view="thumb" alt="" />
+                    <ProductImage photo={product.variants[0].photos[0]} sizes="48px" alt="" />
                   )}
                 </div>
                 <Link href={`/admin/products/${product.id}`} className="font-medium after:absolute after:inset-0">{product.name}</Link>
@@ -66,7 +66,7 @@ async function Products() {
               </ul>
             </TableCell>
             <TableCell className="text-right tabular-nums">
-              {product.variants.length > 0 && formatMoney(Math.min(...product.variants.map((variant) => variant.price_cents)))}
+              {product.variants.length > 0 && formatMoney(Math.min(...product.variants.map((variant) => variant.prices.USD)), "USD")}
             </TableCell>
           </TableRow>
         ))}

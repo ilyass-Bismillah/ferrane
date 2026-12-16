@@ -7,7 +7,7 @@ import { MAX_QUANTITY } from "@/lib/validation";
  */
 export type CartItem = { variantId: string; quantity: number };
 
-const KEY = "ferrane.cart.v1";
+const KEY = "halfwave.cart.v1";
 const MAX_LINES = 30;
 const EMPTY: CartItem[] = [];
 const listeners = new Set<() => void>();

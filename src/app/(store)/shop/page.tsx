@@ -8,14 +8,14 @@ import { getCatalog, getCollections } from "@/data/catalog";
 import { filterCatalog, parseFilters } from "@/lib/catalog-filter";
 
 export const metadata: Metadata = {
-  title: "Shop zellige and bejmat",
-  description: "Field tiles, bejmat and geometric zellige, sold by the box.",
+  title: "All products",
+  description: "Headphones, keyboards, monitors, chargers and more.",
 };
 
 export default function ShopPage({ searchParams }: PageProps<"/shop">) {
   return (
     <div className="shell pt-10 pb-24 lg:pt-14">
-      <h1 className="display mb-8 text-4xl sm:text-5xl">All tiles</h1>
+      <h1 className="display mb-8 text-4xl sm:text-5xl">All products</h1>
       <Suspense fallback={<CatalogSkeleton />}>
         <Catalog searchParams={searchParams} />
       </Suspense>
@@ -31,14 +31,14 @@ async function Catalog({ searchParams }: Pick<PageProps<"/shop">, "searchParams"
   return (
     <CatalogToolbar collections={collections} filters={filters}>
       <p className="py-5 text-sm text-muted-foreground" role="status">
-        {results.length} {results.length === 1 ? "tile" : "tiles"}
+        {results.length} {results.length === 1 ? "product" : "products"}
       </p>
       {results.length > 0 ? (
         <div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
           {results.map((product, index) => <ProductCard key={product.id} product={product} eager={index < 3} />)}
         </div>
       ) : (
-        <EmptyState title="No tile matches that">Try another colour, or clear the filters to see everything.</EmptyState>
+        <EmptyState title="Nothing matches that">Try another colour, or clear the filters to see everything.</EmptyState>
       )}
     </CatalogToolbar>
   );
@@ -51,7 +51,7 @@ function CatalogSkeleton() {
       <div className="grid gap-x-6 gap-y-12 pt-16 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 6 }, (_, index) => (
           <div key={index} className="space-y-3">
-            <Skeleton className="aspect-4/5" />
+            <Skeleton className="aspect-4/3 rounded-xl" />
             <Skeleton className="h-5 w-1/2" />
           </div>
         ))}

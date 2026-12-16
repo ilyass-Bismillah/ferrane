@@ -16,7 +16,12 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await getProduct((await params).slug);
-  return product ? { title: product.name, description: product.description } : { title: "Tile not found" };
+  if (!product) return { title: "Product not found" };
+  return {
+    title: product.name,
+    description: `${product.summary}. ${product.description}`,
+    openGraph: { images: product.variants[0].photos.slice(0, 1) },
+  };
 }
 
 export default function ProductPage({ params }: Props) {
@@ -49,7 +54,7 @@ async function Product({ params }: Pick<Props, "params">) {
       </Suspense>
       {others.length > 0 && (
         <section className="mt-24 border-t pt-12 pb-16">
-          <h2 className="display mb-8 text-2xl">Other cuts</h2>
+          <h2 className="display mb-8 text-2xl">Goes well with</h2>
           <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-3">
             {others.map((other, index) => (
               <div key={other.id} className={index === 2 ? "max-lg:hidden" : undefined}>
@@ -65,8 +70,8 @@ async function Product({ params }: Pick<Props, "params">) {
 
 function ProductSkeleton() {
   return (
-    <div aria-hidden className="grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-14">
-      <Skeleton className="aspect-square sm:aspect-5/4" />
+    <div aria-hidden className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:gap-14">
+      <Skeleton className="aspect-4/3 rounded-2xl" />
       <div className="space-y-4">
         <Skeleton className="h-12 w-2/3" />
         <Skeleton className="h-24" />

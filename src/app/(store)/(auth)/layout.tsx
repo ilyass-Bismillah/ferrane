@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import { TileImage } from "@/components/tile-image";
+import { ProductImage } from "@/components/product-image";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
@@ -10,7 +10,12 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
       <div className="relative max-lg:hidden">
-        <TileImage pattern="star-cross" palette={["#1d5a44", "#d79a1e"]} alt="" loading="eager" className="absolute inset-0" />
+        <ProductImage
+          photo="https://images.unsplash.com/photo-1655560378428-7605bda51749?w=1600&q=80"
+          alt=""
+          sizes="50vw"
+          loading="eager"
+        />
       </div>
     </div>
   );

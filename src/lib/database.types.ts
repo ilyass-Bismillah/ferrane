@@ -2,12 +2,15 @@
  * Mirrors supabase/migrations. Once the project is linked, regenerate with
  * `npm run db:types` instead of editing by hand.
  */
-type ColorFamily = "white" | "blue" | "green" | "yellow" | "red" | "black";
+type ColorFamily = "black" | "white" | "grey" | "blue" | "green" | "red" | "yellow";
+type Currency = "USD" | "EUR" | "GBP";
 type OrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
-type TilePattern =
-  | "square" | "checker" | "bejmat" | "herringbone" | "triangles"
-  | "hexagon" | "scale" | "star-cross" | "khatem";
+type PlugType = "A" | "C" | "G" | "I";
 type UserRole = "customer" | "admin";
+
+// Shapes guaranteed by check constraints. The generator only knows them as Json.
+type Amounts = Record<Currency, number>;
+type Spec = { label: string; value: string };
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -49,12 +52,10 @@ export type Database = {
           collection_id: string;
           slug: string;
           name: string;
+          summary: string;
           description: string;
-          pattern: TilePattern;
-          tile_size: string;
-          thickness_mm: number;
-          pieces_per_box: number;
-          box_m2: number;
+          specs: Spec[];
+          has_plug: boolean;
           is_active: boolean;
           is_featured: boolean;
           created_at: string;
@@ -68,8 +69,9 @@ export type Database = {
           sku: string;
           name: string;
           color_family: ColorFamily;
-          palette: string[];
-          price_cents: number;
+          swatch: string;
+          photos: string[];
+          prices: Amounts;
           stock: number;
           position: number;
           is_active: boolean;
@@ -79,12 +81,23 @@ export type Database = {
       shipping_zones: Table<{
         id: string;
         name: string;
-        cities: string;
-        fee_cents: number;
-        free_over_cents: number | null;
+        fees: Amounts;
+        free_over: Amounts;
         eta_days: string;
         position: number;
       }>;
+      countries: Table<
+        {
+          code: string;
+          name: string;
+          zone_id: string;
+          currency: Currency;
+          plug: PlugType;
+          needs_region: boolean;
+          needs_postal_code: boolean;
+        },
+        [Link<"countries_zone_id_fkey", "zone_id", "shipping_zones">]
+      >;
       orders: Table<{
         id: string;
         number: number;
@@ -97,9 +110,12 @@ export type Database = {
         phone: string;
         address: string;
         city: string;
+        region: string;
+        postal_code: string;
+        country_code: string;
+        country_name: string;
         note: string;
-        zone_name: string;
-        payment_method: string;
+        currency: Currency;
         subtotal_cents: number;
         shipping_cents: number;
         total_cents: number;
@@ -113,9 +129,8 @@ export type Database = {
           product_name: string;
           variant_name: string;
           sku: string;
-          pattern: TilePattern;
-          palette: string[];
-          box_m2: number;
+          photo: string;
+          plug: PlugType | null;
           unit_price_cents: number;
           quantity: number;
         },
@@ -132,13 +147,16 @@ export type Database = {
         Args: {
           p_idempotency_key: string;
           p_items: Json;
-          p_zone_id: string;
+          p_country: string;
           p_full_name: string;
           p_email: string;
           p_phone: string;
           p_address: string;
           p_city: string;
+          p_region?: string;
+          p_postal_code?: string;
           p_note?: string;
+          p_expected_total?: number;
         };
         Returns: string;
       };
@@ -149,7 +167,8 @@ export type Database = {
     Enums: {
       user_role: UserRole;
       order_status: OrderStatus;
-      tile_pattern: TilePattern;
+      currency: Currency;
+      plug_type: PlugType;
       color_family: ColorFamily;
     };
     CompositeTypes: Record<never, never>;

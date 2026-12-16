@@ -3,12 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { Logo } from "@/components/logo";
+import { CountryButton } from "@/components/market/country-select";
 import { Button } from "@/components/ui/button";
 import { getViewer } from "@/data/session";
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background">
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur-sm">
       <a
         href="#main"
         className="sr-only z-50 bg-foreground px-4 py-3 text-background focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
@@ -22,8 +23,9 @@ export function SiteHeader() {
             <Link href="/shop">Shop</Link>
           </Button>
           <Button variant="ghost" asChild className="max-sm:hidden">
-            <Link href="/#delivery">Delivery</Link>
+            <Link href="/compare">Compare</Link>
           </Button>
+          <CountryButton />
           {/* The session is read per request, so only this link waits for it. */}
           <Suspense fallback={<AccountLink href="/account" label="Account" />}>
             <AccountNav />

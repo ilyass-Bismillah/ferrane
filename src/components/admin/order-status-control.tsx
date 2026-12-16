@@ -45,7 +45,7 @@ export function OrderStatusControl({ orderId, number, status }: { orderId: strin
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Cancel order {number}?</AlertDialogTitle>
-              <AlertDialogDescription>The boxes go back into stock. A cancelled order cannot be reopened.</AlertDialogDescription>
+              <AlertDialogDescription>The items go back into stock. A cancelled order cannot be reopened.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep order</AlertDialogCancel>
